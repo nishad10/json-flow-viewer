@@ -2,6 +2,13 @@
 // Dumb renderer by design: the extension host owns the index, the view
 // state, the display model and the layout. This file draws the cards it is
 // sent on a Canvas 2D surface and posts interaction requests back.
+//
+// v0.3 phase 1 adds the interaction layer on top of the v0.2 renderer:
+// search + jump, a card context menu (copy / reveal / bookmark / focus),
+// the long-string inspector, selection history + breadcrumbs, keyboard
+// navigation, center-on-expand anchoring, a minimap, zoom controls, PNG
+// export, heatmap tooltip + legend, and the file-changed banner. All of it
+// is generic — nothing here knows anything about the data's shape.
 'use strict';
 
 const vscode = acquireVsCodeApi();
@@ -10,18 +17,81 @@ const vscode = acquireVsCodeApi();
 const HEADER_H = 36;
 const ROW_H = 26;
 
-const canvas = document.getElementById('canvas');
-const statusEl = document.getElementById('status');
-const tbFile = document.getElementById('tb-file');
-const tbCounts = document.getElementById('tb-counts');
-const btnFit = document.getElementById('btn-fit');
-const btnOrder = document.getElementById('btn-order');
+const $ = (id) => document.getElementById(id);
+const canvas = $('canvas');
+const statusEl = $('status');
+const tbFile = $('tb-file');
+const tbCounts = $('tb-counts');
+const btnFit = $('btn-fit');
+const btnOrder = $('btn-order');
+const btnDepth = $('btn-depth');
+const btnCollapse = $('btn-collapse');
+const btnBack = $('btn-back');
+const btnFwd = $('btn-fwd');
+const btnBookmarks = $('btn-bookmarks');
+const btnPng = $('btn-png');
+const searchInput = $('search-input');
+const searchCount = $('search-count');
+const btnSearchPrev = $('btn-search-prev');
+const btnSearchNext = $('btn-search-next');
+const btnSearchScope = $('btn-search-scope');
+const focusChip = $('focus-chip');
+const focusLabel = $('focus-label');
+const btnExitFocus = $('btn-exit-focus');
+const gotolineEl = $('gotoline');
+const lineInput = $('line-input');
+const btnGoto = $('btn-goto');
+const crumbsEl = $('crumbs');
+const bannerEl = $('file-banner');
+const btnReload = $('btn-reload');
+const btnBannerDismiss = $('btn-banner-dismiss');
+const minimap = $('minimap');
+const btnZoomOut = $('btn-zoom-out');
+const btnZoomIn = $('btn-zoom-in');
+const zoomLabel = $('zoom-label');
+const tooltipEl = $('tooltip');
+const legendEl = $('legend');
+const ctxMenu = $('ctx-menu');
+const bmMenu = $('bm-menu');
+const inspectorEl = $('inspector');
+const inspectorTitle = $('inspector-title');
+const inspectorFind = $('inspector-find');
+const inspectorFindCount = $('inspector-find-count');
+const inspectorBody = $('inspector-body');
+const btnInspectorCopy = $('btn-inspector-copy');
+const btnInspectorClose = $('btn-inspector-close');
+const btnProfile = $('btn-profile');
+const btnWalk = $('btn-walk');
+const filterChip = $('filter-chip');
+const filterChipLabel = $('filter-chip-label');
+const btnFilterChipX = $('btn-filter-chip-x');
+const profileStrip = $('profilestrip');
+const profileTitle = $('profile-title');
+const profileNote = $('profile-note');
+const profileBody = $('profile-body');
+const btnProfileClose = $('btn-profile-close');
+const filterBar = $('filterbar');
+const filterField = $('filter-field');
+const filterOp = $('filter-op');
+const filterValue = $('filter-value');
+const btnFilterApply = $('btn-filter-apply');
+const btnFilterClear = $('btn-filter-clear');
+const walkBar = $('walkbar');
+const walkLabel = $('walk-label');
+const walkPos = $('walk-pos');
+const btnWalkPrev = $('btn-walk-prev');
+const btnWalkPlay = $('btn-walk-play');
+const btnWalkNext = $('btn-walk-next');
+const walkSpeed = $('walk-speed');
+const btnWalkExit = $('btn-walk-exit');
 const ctx = canvas.getContext('2d');
+const mmCtx = minimap.getContext('2d');
 
 let nodes = [];
 let edges = [];
 let nodeById = new Map();
 let fanout = new Map(); // display parent id -> child card count
+let childMap = new Map(); // display parent id -> [child display ids in edge order]
 let totalNodes = 0;
 let fileName = '';
 let graphWidth = 0;
@@ -29,6 +99,47 @@ let graphHeight = 0;
 let orderMode = 'source';
 let fitPending = true;
 let selectedId = null;
+let errorCount = 0;
+let isJsonl = false;
+
+// Search state.
+let matchIds = [];
+let matchCardSet = new Set();
+let matchTotal = 0;
+let matchIdx = -1;
+let searchScope = false;
+let searchTimer = undefined;
+
+// Bookmarks / focus / transient UI state.
+let bookmarkIds = new Set();
+let bookmarksList = [];
+let focusedId = null; // card highlighted by a reveal/search jump
+let noteText = '';
+let noteTimer = undefined;
+let nextDepth = 2;
+
+// Center-on-expand anchor: the clicked card's screen centre, recorded
+// before the host resends the graph.
+let anchorPending = null;
+
+// Selection history (back/forward).
+let hist = [];
+let histIdx = -1;
+
+// Inspector state.
+let inspectorRaw = '';
+
+// Phase 2: profile / filter / walk state.
+let profileArrayId = -1; // array the current profile belongs to
+let currentProfile = null;
+let profileHiddenFor = -1; // array id the user closed the strip for
+let activeFilterInfo = null; // last filterInfo from the host
+let walk = null; // { arrayId, childIds, total, truncated, ordinal, playing, timer }
+
+// Minimap geometry from the last minimap draw.
+let mmScale = 1;
+let mmOx = 0;
+let mmOy = 0;
 
 // Camera: screen = world * zoom + (camX, camY), in CSS pixels.
 let camX = 24;
@@ -58,6 +169,7 @@ function refreshPalette() {
     muted: v('--vscode-descriptionForeground', light ? '#717171' : '#9d9d9d'),
     link: v('--vscode-textLink-foreground', light ? '#006ab1' : '#3794ff'),
     focus: v('--vscode-focusBorder', '#007fd4'),
+    warn: light ? '#bf8803' : '#e2c541',
     fontUi: v('--vscode-font-family', 'sans-serif'),
     fontMono: v('--vscode-editor-font-family', 'monospace'),
     accent: {
@@ -84,6 +196,12 @@ function valueColor(type) {
     return type === 'error' ? palette.accent.error : palette.fg;
   }
   return palette.value[type] || palette.fg;
+}
+
+function heatCellColor(v) {
+  return v === 0
+    ? palette.heatZero
+    : `hsl(${(v * 47) % 360}, 65%, ${palette.light ? 55 : 45}%)`;
 }
 
 // VS Code theme switches change the body class + CSS vars live.
@@ -117,12 +235,248 @@ function fitView() {
   camY = (h - graphHeight * zoom) / 2;
 }
 
+function centerOn(n) {
+  if (zoom < 0.6) {
+    zoom = 0.85;
+  }
+  camX = canvas.clientWidth / 2 - (n.x + n.w / 2) * zoom;
+  camY = canvas.clientHeight / 2 - (n.y + n.h / 2) * zoom;
+}
+
+function ensureVisible(n) {
+  const sx = n.x * zoom + camX;
+  const sy = n.y * zoom + camY;
+  const ex = (n.x + n.w) * zoom + camX;
+  const ey = (n.y + n.h) * zoom + camY;
+  if (sx < 0 || sy < 0 || ex > canvas.clientWidth || ey > canvas.clientHeight) {
+    centerOn(n);
+  }
+}
+
+let cameraTimer = undefined;
+function postCamera() {
+  if (cameraTimer !== undefined) {
+    clearTimeout(cameraTimer);
+  }
+  cameraTimer = setTimeout(() => {
+    cameraTimer = undefined;
+    vscode.postMessage({ type: 'camera', x: camX, y: camY, zoom });
+  }, 250);
+}
+
+function showNote(text) {
+  noteText = text;
+  updateStatus();
+  if (noteTimer !== undefined) {
+    clearTimeout(noteTimer);
+  }
+  noteTimer = setTimeout(() => {
+    noteText = '';
+    noteTimer = undefined;
+    updateStatus();
+  }, 4500);
+}
+
 function updateStatus() {
   const sel = selectedId !== null && selectedId !== undefined ? nodeById.get(selectedId) : undefined;
-  const path = sel && sel.path ? `${sel.path} — ` : '';
-  statusEl.textContent =
-    `${path}${fileName} · ${totalNodes.toLocaleString()} nodes in file · ` +
+  let s = '';
+  if (noteText) {
+    s += `${noteText} — `;
+  }
+  if (sel && sel.path) {
+    s += `${sel.path} — `;
+  }
+  if (sel && sel.warnCount > 0) {
+    s += `${sel.warnCount} unusual shape${sel.warnCount === 1 ? '' : 's'} · `;
+  }
+  s +=
+    `${fileName} · ${totalNodes.toLocaleString()} nodes in file · ` +
     `${nodes.length.toLocaleString()} cards · ${Math.round(zoom * 100)}%`;
+  statusEl.textContent = s;
+}
+
+// ---- Selection, history, breadcrumbs, legend --------------------------------
+
+function selectNode(id, opts) {
+  const o = opts || {};
+  selectedId = id;
+  if (o.post !== false && id !== null && id !== undefined) {
+    vscode.postMessage({ type: 'select', id });
+  }
+  if (o.history !== false && id !== null && id !== undefined) {
+    pushHist(id);
+  }
+  updateCrumbs();
+  updateLegend();
+  updateStatus();
+  maybeRequestProfile();
+  updateWalkButton();
+  draw();
+  if (searchScope && searchInput.value.trim() !== '') {
+    runSearch();
+  }
+}
+
+function clearSelection() {
+  selectedId = null;
+  focusedId = null;
+  vscode.postMessage({ type: 'select', id: null });
+  updateCrumbs();
+  updateLegend();
+  updateStatus();
+  profileStrip.classList.add('hidden');
+  filterBar.classList.add('hidden');
+  updateWalkButton();
+  draw();
+}
+
+function selectedNode() {
+  return selectedId !== null && selectedId !== undefined
+    ? nodeById.get(selectedId)
+    : undefined;
+}
+
+/** Arrays with >= 3 children get a profile, fetched once per selection. */
+function maybeRequestProfile() {
+  const sel = selectedNode();
+  if (!sel || sel.type !== 'array' || sel.id < 0 || sel.childCount < 3) {
+    if (!sel || sel.type !== 'array') {
+      profileStrip.classList.add('hidden');
+      filterBar.classList.add('hidden');
+    }
+    return;
+  }
+  if (profileArrayId !== sel.id) {
+    vscode.postMessage({ type: 'getProfile', id: sel.id });
+  } else if (currentProfile) {
+    renderProfile();
+  }
+}
+
+function updateWalkButton() {
+  const sel = selectedNode();
+  btnWalk.disabled = !(sel && sel.type === 'array' && sel.childCount >= 2);
+}
+
+function pushHist(id) {
+  if (histIdx >= 0 && hist[histIdx].id === id) {
+    hist[histIdx] = { id, camX, camY, zoom };
+    return;
+  }
+  hist = hist.slice(0, histIdx + 1);
+  hist.push({ id, camX, camY, zoom });
+  if (hist.length > 100) {
+    hist.shift();
+  }
+  histIdx = hist.length - 1;
+  updateHistButtons();
+}
+
+function histGo(dir) {
+  const next = histIdx + dir;
+  if (next < 0 || next >= hist.length) {
+    return;
+  }
+  histIdx = next;
+  const entry = hist[histIdx];
+  selectedId = entry.id;
+  camX = entry.camX;
+  camY = entry.camY;
+  zoom = entry.zoom;
+  vscode.postMessage({ type: 'select', id: entry.id });
+  updateCrumbs();
+  updateLegend();
+  updateHistButtons();
+  postCamera();
+  draw();
+}
+
+function updateHistButtons() {
+  btnBack.disabled = histIdx <= 0;
+  btnFwd.disabled = histIdx >= hist.length - 1;
+}
+
+function updateCrumbs() {
+  crumbsEl.innerHTML = '';
+  let cur = selectedId !== null && selectedId !== undefined ? nodeById.get(selectedId) : undefined;
+  if (!cur) {
+    crumbsEl.textContent = fileName;
+    return;
+  }
+  const chain = [];
+  while (cur) {
+    chain.unshift(cur);
+    cur = cur.parentId >= 0 ? nodeById.get(cur.parentId) : undefined;
+  }
+  chain.forEach((n, i) => {
+    if (i > 0) {
+      const sep = document.createElement('span');
+      sep.textContent = ' › ';
+      crumbsEl.appendChild(sep);
+    }
+    const seg = document.createElement('span');
+    seg.className = 'seg';
+    seg.textContent = n.name || n.header;
+    seg.addEventListener('click', () => {
+      selectNode(n.id);
+      ensureVisible(n);
+      draw();
+    });
+    crumbsEl.appendChild(seg);
+  });
+}
+
+function isCategorical(values) {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const v of values) {
+    if (!Number.isInteger(v)) {
+      return false;
+    }
+    if (v < min) min = v;
+    if (v > max) max = v;
+  }
+  return min >= 0 && max <= 31;
+}
+
+function updateLegend() {
+  const sel = selectedId !== null && selectedId !== undefined ? nodeById.get(selectedId) : undefined;
+  legendEl.innerHTML = '';
+  if (!sel || sel.type !== 'heatmap' || !sel.heat) {
+    legendEl.classList.add('hidden');
+    return;
+  }
+  const title = document.createElement('div');
+  title.style.fontWeight = '600';
+  title.textContent = sel.name || 'values';
+  legendEl.appendChild(title);
+  if (isCategorical(sel.heat.values) && sel.heat.valueCounts) {
+    for (const [v, count] of sel.heat.valueCounts) {
+      const chip = document.createElement('span');
+      chip.className = 'chip';
+      const sw = document.createElement('span');
+      sw.className = 'sw';
+      sw.style.background = heatCellColor(v);
+      chip.appendChild(sw);
+      chip.appendChild(document.createTextNode(`${v} ×${count}`));
+      legendEl.appendChild(chip);
+    }
+  } else {
+    let min = Infinity;
+    let max = -Infinity;
+    for (const v of sel.heat.values) {
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+    const grad = document.createElement('div');
+    grad.className = 'grad';
+    grad.style.background = `linear-gradient(90deg, rgba(${palette.heatBase}, 0.12), rgba(${palette.heatBase}, 1))`;
+    legendEl.appendChild(grad);
+    const labels = document.createElement('div');
+    labels.textContent = `${min} … ${max}`;
+    legendEl.appendChild(labels);
+  }
+  legendEl.classList.remove('hidden');
 }
 
 // ---- Drawing helpers -------------------------------------------------------
@@ -281,27 +635,23 @@ function drawRows(n) {
         ctx.fillStyle = palette.fg;
         ctx.fillText(keyText, rx, cy);
         const kw = ctx.measureText(keyText).width;
+        const valText = row.value !== undefined ? row.value : '';
         ctx.fillStyle = valueColor(row.valueType);
-        ctx.fillText(row.value !== undefined ? row.value : '', rx + kw, cy);
+        ctx.fillText(valText, rx + kw, cy);
+        if (row.hint) {
+          const vw = ctx.measureText(valText).width;
+          const hintW = ctx.measureText(row.hint).width;
+          if (kw + vw + 6 + hintW <= avail) {
+            ctx.fillStyle = palette.muted;
+            ctx.fillText(row.hint, rx + kw + vw + 6, cy);
+          }
+        }
       } else {
         ctx.fillStyle = palette.fg;
         ctx.fillText(truncateToWidth(row.text, avail), rx, cy);
       }
     }
   }
-}
-
-function isCategorical(values) {
-  let min = Infinity;
-  let max = -Infinity;
-  for (const v of values) {
-    if (!Number.isInteger(v)) {
-      return false;
-    }
-    if (v < min) min = v;
-    if (v > max) max = v;
-  }
-  return min >= 0 && max <= 31;
 }
 
 function drawHeat(n) {
@@ -323,10 +673,7 @@ function drawHeat(n) {
     for (let c = 0; c < heat.cols; c++) {
       const v = heat.values[r * heat.cols + c];
       if (cat) {
-        ctx.fillStyle =
-          v === 0
-            ? palette.heatZero
-            : `hsl(${(v * 47) % 360}, 65%, ${palette.light ? 55 : 45}%)`;
+        ctx.fillStyle = heatCellColor(v);
       } else {
         const t = max > min ? (v - min) / (max - min) : 0.5;
         ctx.fillStyle = `rgba(${palette.heatBase}, ${(0.12 + 0.88 * t).toFixed(3)})`;
@@ -353,6 +700,23 @@ function drawHeat(n) {
     }
     ctx.textAlign = 'left';
   }
+}
+
+function drawWarnBadge(x, y) {
+  // Small triangle + "!" — a drawn marker, no emoji.
+  ctx.beginPath();
+  ctx.moveTo(x + 5.5, y);
+  ctx.lineTo(x + 11, y + 10);
+  ctx.lineTo(x, y + 10);
+  ctx.closePath();
+  ctx.fillStyle = palette.warn;
+  ctx.fill();
+  ctx.fillStyle = '#1e1e1e';
+  ctx.font = 'bold 8px ' + palette.fontUi;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('!', x + 5.5, y + 6.5);
+  ctx.textAlign = 'left';
 }
 
 function drawCard(n) {
@@ -400,11 +764,21 @@ function drawCard(n) {
     right = '−';
   }
   const rightW = right ? ctx.measureText(right).width + 10 : 0;
+  const warnW = n.warn ? 16 : 0;
   ctx.fillStyle = palette.fg;
-  ctx.fillText(truncateToWidth(n.header, n.w - 18 - rightW), n.x + 11, hy);
+  ctx.fillText(truncateToWidth(n.header, n.w - 18 - rightW - warnW), n.x + 11, hy);
+  if (n.warn) {
+    drawWarnBadge(n.x + n.w - rightW - warnW + 2, n.y + HEADER_H / 2 - 6);
+  }
   if (right) {
     ctx.fillStyle = rightColor;
     ctx.fillText(right, n.x + n.w - rightW + 2, hy);
+  }
+  if (bookmarkIds.has(n.id)) {
+    ctx.beginPath();
+    ctx.arc(n.x + n.w - 9, n.y + 9, 3.2, 0, Math.PI * 2);
+    ctx.fillStyle = palette.focus;
+    ctx.fill();
   }
 
   if (n.type === 'heatmap' && n.heat) {
@@ -416,6 +790,40 @@ function drawCard(n) {
   } else if (zoom >= 0.35) {
     drawRows(n);
   }
+}
+
+// ---- Minimap -----------------------------------------------------------------
+
+function drawMinimap() {
+  const W = 180;
+  const H = 120;
+  mmCtx.clearRect(0, 0, W, H);
+  if (!graphWidth || !graphHeight || !palette) {
+    return;
+  }
+  mmScale = Math.min(W / graphWidth, H / graphHeight);
+  mmOx = (W - graphWidth * mmScale) / 2;
+  mmOy = (H - graphHeight * mmScale) / 2;
+  if (nodes.length <= 8000) {
+    mmCtx.fillStyle = palette.muted;
+    mmCtx.globalAlpha = 0.55;
+    for (const n of nodes) {
+      mmCtx.fillRect(
+        mmOx + n.x * mmScale,
+        mmOy + n.y * mmScale,
+        Math.max(1, n.w * mmScale),
+        Math.max(1, n.h * mmScale),
+      );
+    }
+    mmCtx.globalAlpha = 1;
+  }
+  const vx = mmOx + (-camX / zoom) * mmScale;
+  const vy = mmOy + (-camY / zoom) * mmScale;
+  const vw = (canvas.clientWidth / zoom) * mmScale;
+  const vh = (canvas.clientHeight / zoom) * mmScale;
+  mmCtx.strokeStyle = palette.focus;
+  mmCtx.lineWidth = 1.5;
+  mmCtx.strokeRect(vx, vy, vw, vh);
 }
 
 function draw() {
@@ -444,7 +852,27 @@ function draw() {
     drawCard(n);
   }
 
+  // Search-match and reveal-focus outlines.
+  for (const n of nodes) {
+    if (n.x + n.w < vx0 || n.x > vx1 || n.y + n.h < vy0 || n.y > vy1) {
+      continue;
+    }
+    if (n.id === focusedId) {
+      roundRectPath(ctx, n.x - 3, n.y - 3, n.w + 6, n.h + 6, 10);
+      ctx.strokeStyle = palette.focus;
+      ctx.lineWidth = 2.6 / zoom;
+      ctx.stroke();
+    } else if (matchCardSet.has(n.id)) {
+      roundRectPath(ctx, n.x - 2, n.y - 2, n.w + 4, n.h + 4, 9);
+      ctx.strokeStyle = palette.link;
+      ctx.lineWidth = 1.8 / zoom;
+      ctx.stroke();
+    }
+  }
+
   ctx.restore();
+  zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
+  drawMinimap();
   updateStatus();
 }
 
@@ -457,7 +885,102 @@ let dragCamX = 0;
 let dragCamY = 0;
 let dragMoved = 0;
 
+function recordAnchor(n) {
+  anchorPending = {
+    id: n.id,
+    sx: (n.x + n.w / 2) * zoom + camX,
+    sy: (n.y + n.h / 2) * zoom + camY,
+  };
+}
+
+function hitNode(wx, wy) {
+  for (let i = nodes.length - 1; i >= 0; i--) {
+    const n = nodes[i];
+    if (wx >= n.x && wx <= n.x + n.w && wy >= n.y && wy <= n.y + n.h) {
+      return n;
+    }
+  }
+  return null;
+}
+
+function toWorld(ev) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    wx: (ev.clientX - rect.left - camX) / zoom,
+    wy: (ev.clientY - rect.top - camY) / zoom,
+    sx: ev.clientX - rect.left,
+    sy: ev.clientY - rect.top,
+  };
+}
+
+function toggleNode(n) {
+  recordAnchor(n);
+  if (n.type === 'pager') {
+    vscode.postMessage({ type: 'more', id: n.id });
+  } else if (n.type === 'heatmap') {
+    vscode.postMessage({ type: 'toggleHeat', id: n.id });
+  } else if (n.hasChildren || n.heatEligible) {
+    vscode.postMessage({ type: 'toggle', id: n.id });
+  }
+}
+
+function handleClick(wx, wy) {
+  const n = hitNode(wx, wy);
+  if (!n) {
+    clearSelection();
+    return;
+  }
+  focusedId = null;
+  selectNode(n.id);
+  if (n.type === 'pager' || n.type === 'heatmap') {
+    toggleNode(n);
+    draw();
+    return;
+  }
+  let posted = false;
+  if (wy >= n.y + HEADER_H) {
+    const ri = Math.floor((wy - n.y - HEADER_H) / ROW_H);
+    if (ri >= 0 && ri < n.rows.length) {
+      const row = n.rows[ri];
+      if (row.kind === 'more') {
+        recordAnchor(n);
+        vscode.postMessage({ type: 'toggleRows', id: n.id });
+        posted = true;
+      } else if (row.kind === 'value' && row.longString && typeof row.childId === 'number') {
+        vscode.postMessage({ type: 'getText', id: row.childId });
+        posted = true;
+      } else if (row.kind === 'container' && typeof row.childId === 'number' && row.childId >= 0) {
+        if (n.expanded) {
+          // Toggle the child card itself (heatmaps open via toggleHeat).
+          const child = nodeById.get(row.childId);
+          recordAnchor(n);
+          if (child && child.type === 'heatmap') {
+            vscode.postMessage({ type: 'toggleHeat', id: row.childId });
+          } else {
+            vscode.postMessage({ type: 'toggle', id: row.childId });
+          }
+        } else {
+          // Parent collapsed: expand it so the child card appears.
+          recordAnchor(n);
+          vscode.postMessage({ type: 'toggle', id: n.id });
+        }
+        posted = true;
+      }
+    }
+  }
+  if (!posted && (n.hasChildren || n.heatEligible)) {
+    recordAnchor(n);
+    vscode.postMessage({ type: 'toggle', id: n.id });
+  }
+  draw();
+}
+
 canvas.addEventListener('mousedown', (ev) => {
+  hideMenus();
+  if (ev.button !== 0) {
+    return;
+  }
+  canvas.focus();
   dragging = true;
   dragMoved = 0;
   dragStartX = ev.clientX;
@@ -465,6 +988,7 @@ canvas.addEventListener('mousedown', (ev) => {
   dragCamX = camX;
   dragCamY = camY;
   canvas.classList.add('dragging');
+  tooltipEl.classList.add('hidden');
 });
 
 window.addEventListener('mousemove', (ev) => {
@@ -479,67 +1003,51 @@ window.addEventListener('mousemove', (ev) => {
   draw();
 });
 
-function handleClick(wx, wy) {
-  for (let i = nodes.length - 1; i >= 0; i--) {
-    const n = nodes[i];
-    if (wx < n.x || wx > n.x + n.w || wy < n.y || wy > n.y + n.h) {
-      continue;
-    }
-    selectedId = n.id;
-    if (n.type === 'pager') {
-      vscode.postMessage({ type: 'more', id: n.id });
-    } else if (n.type === 'heatmap') {
-      vscode.postMessage({ type: 'toggleHeat', id: n.id });
-    } else {
-      let posted = false;
-      if (wy >= n.y + HEADER_H) {
-        const ri = Math.floor((wy - n.y - HEADER_H) / ROW_H);
-        if (ri >= 0 && ri < n.rows.length) {
-          const row = n.rows[ri];
-          if (row.kind === 'more') {
-            vscode.postMessage({ type: 'toggleRows', id: n.id });
-            posted = true;
-          } else if (row.kind === 'container' && typeof row.childId === 'number' && row.childId >= 0) {
-            if (n.expanded) {
-              // Toggle the child card itself (heatmaps open via toggleHeat).
-              const child = nodeById.get(row.childId);
-              if (child && child.type === 'heatmap') {
-                vscode.postMessage({ type: 'toggleHeat', id: row.childId });
-              } else {
-                vscode.postMessage({ type: 'toggle', id: row.childId });
-              }
-            } else {
-              // Parent collapsed: expand it so the child card appears.
-              vscode.postMessage({ type: 'toggle', id: n.id });
-            }
-            posted = true;
-          }
-        }
-      }
-      if (!posted && (n.hasChildren || n.heatEligible)) {
-        vscode.postMessage({ type: 'toggle', id: n.id });
-      }
-    }
-    draw();
-    return;
-  }
-  selectedId = null;
-  draw();
-}
-
 window.addEventListener('mouseup', (ev) => {
   if (!dragging) {
     return;
   }
   dragging = false;
   canvas.classList.remove('dragging');
-  if (dragMoved < 4 && ev.target === canvas) {
-    const rect = canvas.getBoundingClientRect();
-    const wx = (ev.clientX - rect.left - camX) / zoom;
-    const wy = (ev.clientY - rect.top - camY) / zoom;
+  if (dragMoved >= 4) {
+    postCamera();
+  } else if (ev.button === 0 && ev.target === canvas) {
+    const { wx, wy } = toWorld(ev);
     handleClick(wx, wy);
   }
 });
+
+// Heatmap cell tooltip (hover only, never while dragging).
+canvas.addEventListener('mousemove', (ev) => {
+  if (dragging) {
+    tooltipEl.classList.add('hidden');
+    return;
+  }
+  const { wx, wy, sx, sy } = toWorld(ev);
+  const n = hitNode(wx, wy);
+  if (!n || n.type !== 'heatmap' || !n.heat) {
+    tooltipEl.classList.add('hidden');
+    return;
+  }
+  const gx = n.x + 8;
+  const gy = n.y + HEADER_H + 3;
+  const gw = n.w - 16;
+  const gh = n.h - HEADER_H - 9;
+  const c = Math.floor(((wx - gx) / gw) * n.heat.cols);
+  const r = Math.floor(((wy - gy) / gh) * n.heat.rows);
+  if (c < 0 || c >= n.heat.cols || r < 0 || r >= n.heat.rows) {
+    tooltipEl.classList.add('hidden');
+    return;
+  }
+  const v = n.heat.values[r * n.heat.cols + c];
+  const name = n.name || n.header;
+  tooltipEl.textContent =
+    n.heat.rows > 1 ? `${name}[${r}][${c}] = ${v}` : `${name}[${c}] = ${v}`;
+  tooltipEl.style.left = `${sx + 14}px`;
+  tooltipEl.style.top = `${sy + 14}px`;
+  tooltipEl.classList.remove('hidden');
+});
+canvas.addEventListener('mouseleave', () => tooltipEl.classList.add('hidden'));
 
 canvas.addEventListener('wheel', (ev) => {
   ev.preventDefault();
@@ -552,28 +1060,535 @@ canvas.addEventListener('wheel', (ev) => {
   zoom = Math.min(3, Math.max(0.02, zoom * factor));
   camX = mx - wx * zoom;
   camY = my - wy * zoom;
+  tooltipEl.classList.add('hidden');
+  postCamera();
   draw();
 }, { passive: false });
 
 canvas.addEventListener('dblclick', (ev) => {
   // Double-click on empty canvas space refits the whole graph. On a card,
   // the click-toggle gesture owns the interaction, so do nothing.
-  const rect = canvas.getBoundingClientRect();
-  const wx = (ev.clientX - rect.left - camX) / zoom;
-  const wy = (ev.clientY - rect.top - camY) / zoom;
-  for (const n of nodes) {
-    if (wx >= n.x && wx <= n.x + n.w && wy >= n.y && wy <= n.y + n.h) {
-      return;
-    }
+  const { wx, wy } = toWorld(ev);
+  if (hitNode(wx, wy)) {
+    return;
   }
   fitView();
+  postCamera();
   draw();
 });
+
+// ---- Context menu + bookmarks menu ------------------------------------------
+
+function hideMenus() {
+  ctxMenu.classList.add('hidden');
+  bmMenu.classList.add('hidden');
+}
+
+function showMenu(menu, x, y, items) {
+  menu.innerHTML = '';
+  if (items.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    empty.textContent = 'Nothing here';
+    menu.appendChild(empty);
+  }
+  for (const item of items) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = item.label;
+    b.addEventListener('click', () => {
+      hideMenus();
+      item.action();
+    });
+    menu.appendChild(b);
+  }
+  menu.classList.remove('hidden');
+  const mw = 200;
+  menu.style.left = `${Math.min(x, window.innerWidth - mw - 8)}px`;
+  menu.style.top = `${Math.min(y, window.innerHeight - items.length * 30 - 16)}px`;
+}
+
+canvas.addEventListener('contextmenu', (ev) => {
+  ev.preventDefault();
+  const { wx, wy } = toWorld(ev);
+  const n = hitNode(wx, wy);
+  if (!n || n.type === 'pager') {
+    hideMenus();
+    return;
+  }
+  selectNode(n.id);
+  const items = [
+    { label: 'Reveal in Editor', action: () => vscode.postMessage({ type: 'revealInEditor', id: n.id }) },
+    { label: 'Copy JSONPath', action: () => vscode.postMessage({ type: 'copy', what: 'path', id: n.id }) },
+    { label: 'Copy Value', action: () => vscode.postMessage({ type: 'copy', what: 'value', id: n.id }) },
+    { label: 'Copy Subtree JSON', action: () => vscode.postMessage({ type: 'copy', what: 'subtree', id: n.id }) },
+    {
+      label: bookmarkIds.has(n.id) ? 'Remove Bookmark' : 'Bookmark',
+      action: () => vscode.postMessage({ type: 'bookmark', id: n.id }),
+    },
+    { label: 'Focus Subtree', action: () => vscode.postMessage({ type: 'focus', id: n.id }) },
+    {
+      label: 'Expand Subtree',
+      action: () => {
+        recordAnchor(n);
+        vscode.postMessage({ type: 'expandSubtree', id: n.id });
+      },
+    },
+  ];
+  if (n.type === 'heatmap') {
+    items.push({
+      label: 'Open as Cards',
+      action: () => {
+        recordAnchor(n);
+        vscode.postMessage({ type: 'toggleHeat', id: n.id });
+      },
+    });
+  }
+  if (n.type === 'array' && n.childCount >= 2) {
+    items.push({
+      label: 'Walk Items',
+      action: () => vscode.postMessage({ type: 'walkInfo', id: n.id }),
+    });
+    items.push({
+      label: 'Profile Array',
+      action: () => {
+        profileHiddenFor = -1;
+        profileArrayId = -1;
+        vscode.postMessage({ type: 'getProfile', id: n.id });
+      },
+    });
+  }
+  showMenu(ctxMenu, ev.clientX, ev.clientY, items);
+});
+
+document.addEventListener('mousedown', (ev) => {
+  if (!ctxMenu.classList.contains('hidden') && !ctxMenu.contains(ev.target)) {
+    ctxMenu.classList.add('hidden');
+  }
+  if (
+    !bmMenu.classList.contains('hidden') &&
+    !bmMenu.contains(ev.target) &&
+    ev.target !== btnBookmarks
+  ) {
+    bmMenu.classList.add('hidden');
+  }
+});
+
+btnBookmarks.addEventListener('click', () => {
+  if (!bmMenu.classList.contains('hidden')) {
+    bmMenu.classList.add('hidden');
+    return;
+  }
+  const rect = btnBookmarks.getBoundingClientRect();
+  const items = bookmarksList.map((b) => ({
+    label: b.label,
+    action: () => vscode.postMessage({ type: 'reveal', id: b.id }),
+  }));
+  if (items.length === 0) {
+    bmMenu.innerHTML = '';
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    empty.textContent = 'No bookmarks — right-click a card';
+    bmMenu.appendChild(empty);
+    bmMenu.classList.remove('hidden');
+    bmMenu.style.left = `${rect.left}px`;
+    bmMenu.style.top = `${rect.bottom + 4}px`;
+    return;
+  }
+  showMenu(bmMenu, rect.left, rect.bottom + 4, items);
+});
+
+// ---- Inspector ---------------------------------------------------------------
+
+function renderInspector() {
+  const q = inspectorFind.value;
+  inspectorBody.innerHTML = '';
+  if (!q) {
+    inspectorBody.textContent = inspectorRaw;
+    inspectorFindCount.textContent = '';
+    return;
+  }
+  const lower = inspectorRaw.toLowerCase();
+  const needle = q.toLowerCase();
+  let count = 0;
+  let at = 0;
+  for (;;) {
+    const hit = lower.indexOf(needle, at);
+    if (hit < 0) {
+      inspectorBody.appendChild(document.createTextNode(inspectorRaw.slice(at)));
+      break;
+    }
+    if (hit > at) {
+      inspectorBody.appendChild(document.createTextNode(inspectorRaw.slice(at, hit)));
+    }
+    const mark = document.createElement('mark');
+    mark.textContent = inspectorRaw.slice(hit, hit + q.length);
+    inspectorBody.appendChild(mark);
+    count++;
+    at = hit + q.length;
+  }
+  inspectorFindCount.textContent = count > 0 ? `${count} found` : '0 found';
+}
+
+inspectorFind.addEventListener('input', renderInspector);
+btnInspectorCopy.addEventListener('click', () => {
+  vscode.postMessage({ type: 'copyRaw', text: inspectorRaw });
+});
+btnInspectorClose.addEventListener('click', () => {
+  inspectorEl.classList.add('hidden');
+});
+
+// ---- Search --------------------------------------------------------------------
+
+function runSearch() {
+  const q = searchInput.value.trim();
+  if (!q) {
+    matchIds = [];
+    matchCardSet = new Set();
+    matchTotal = 0;
+    matchIdx = -1;
+    searchCount.textContent = '';
+    draw();
+    return;
+  }
+  vscode.postMessage({
+    type: 'search',
+    query: q,
+    scopeId: searchScope && selectedId !== null && selectedId !== undefined ? selectedId : null,
+  });
+}
+
+function jumpMatch(dir) {
+  if (matchIds.length === 0) {
+    return;
+  }
+  matchIdx = (matchIdx + dir + matchIds.length) % matchIds.length;
+  searchCount.textContent = `${matchIdx + 1} / ${matchTotal.toLocaleString()}`;
+  vscode.postMessage({ type: 'reveal', id: matchIds[matchIdx] });
+}
+
+searchInput.addEventListener('input', () => {
+  if (searchTimer !== undefined) {
+    clearTimeout(searchTimer);
+  }
+  searchTimer = setTimeout(() => {
+    searchTimer = undefined;
+    runSearch();
+  }, 250);
+});
+searchInput.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter') {
+    ev.preventDefault();
+    jumpMatch(ev.shiftKey ? -1 : 1);
+  }
+});
+btnSearchNext.addEventListener('click', () => jumpMatch(1));
+btnSearchPrev.addEventListener('click', () => jumpMatch(-1));
+btnSearchScope.addEventListener('click', () => {
+  searchScope = !searchScope;
+  btnSearchScope.setAttribute('aria-pressed', String(searchScope));
+  runSearch();
+});
+
+// ---- Array profile -------------------------------------------------------------
+
+function fmtNum(v) {
+  if (typeof v !== 'number' || !Number.isFinite(v)) {
+    return String(v);
+  }
+  const rounded = Math.round(v * 100) / 100;
+  return Number.isInteger(rounded)
+    ? rounded.toLocaleString()
+    : String(rounded);
+}
+
+function statDetail(stat) {
+  // One-line human summary of a KeyStat / PrimitiveStat.
+  if (!stat) {
+    return '';
+  }
+  if (stat.kind === 'number' && stat.numeric) {
+    const n = stat.numeric;
+    return `min ${fmtNum(n.min)} · max ${fmtNum(n.max)} · avg ${fmtNum(n.avg)} · Σ ${fmtNum(n.sum)}`;
+  }
+  if (stat.kind === 'string' && stat.top) {
+    return stat.top.map((t) => `${t.value} ×${t.count}`).join(', ');
+  }
+  if (stat.kind === 'bool' && stat.boolCounts) {
+    return `true ×${stat.boolCounts.true} · false ×${stat.boolCounts.false}`;
+  }
+  if (stat.kind === 'mixed') {
+    return 'mixed types';
+  }
+  return 'containers / null';
+}
+
+function renderProfile() {
+  const p = currentProfile;
+  if (!p || profileArrayId < 0) {
+    return;
+  }
+  const arrNode = nodeById.get(profileArrayId);
+  profileTitle.textContent = `Array profile — ${arrNode ? arrNode.name || arrNode.header : ''} [${p.itemCount.toLocaleString()}]`;
+  profileNote.textContent = p.sampled
+    ? `stats from the first ${p.sampledCount.toLocaleString()} items`
+    : '';
+  profileBody.innerHTML = '';
+
+  const mix = document.createElement('div');
+  mix.className = 'mix';
+  mix.textContent =
+    `${p.itemCount.toLocaleString()} items · ` +
+    p.typeMix.map((t) => `${t.type} ×${t.count.toLocaleString()}`).join(' · ');
+  profileBody.appendChild(mix);
+
+  if (p.keys && p.keys.length > 0) {
+    const table = document.createElement('table');
+    const head = document.createElement('tr');
+    for (const h of ['key', 'present', 'values']) {
+      const th = document.createElement('th');
+      th.textContent = h;
+      head.appendChild(th);
+    }
+    table.appendChild(head);
+    for (const k of p.keys) {
+      const tr = document.createElement('tr');
+      tr.className = 'keyrow';
+      tr.title = 'Filter by this key';
+      const tdKey = document.createElement('td');
+      tdKey.textContent = k.key;
+      const tdPresent = document.createElement('td');
+      tdPresent.textContent = `${k.presencePct}%`;
+      const tdDetail = document.createElement('td');
+      tdDetail.className = 'detail';
+      tdDetail.textContent = statDetail(k);
+      tr.appendChild(tdKey);
+      tr.appendChild(tdPresent);
+      tr.appendChild(tdDetail);
+      tr.addEventListener('click', () => openFilterForKey(k.key));
+      table.appendChild(tr);
+    }
+    profileBody.appendChild(table);
+  } else if (p.primitive) {
+    const div = document.createElement('div');
+    div.className = 'detail';
+    div.textContent = statDetail(p.primitive);
+    profileBody.appendChild(div);
+  }
+
+  if (profileHiddenFor !== profileArrayId) {
+    profileStrip.classList.remove('hidden');
+  }
+  populateFilterFields();
+}
+
+function populateFilterFields() {
+  const p = currentProfile;
+  if (!p || profileArrayId < 0 || selectedId !== profileArrayId) {
+    return;
+  }
+  const previous = filterField.value;
+  filterField.innerHTML = '';
+  const fields =
+    p.keys && p.keys.length > 0 ? p.keys.map((k) => k.key) : ['(value)'];
+  for (const f of fields) {
+    const opt = document.createElement('option');
+    opt.value = f;
+    opt.textContent = f;
+    filterField.appendChild(opt);
+  }
+  if (fields.includes(previous)) {
+    filterField.value = previous;
+  }
+  filterBar.classList.remove('hidden');
+  updateFilterValueVisibility();
+}
+
+function updateFilterValueVisibility() {
+  const bare = filterOp.value === 'exists' || filterOp.value === 'missing';
+  filterValue.disabled = bare;
+}
+
+function openFilterForKey(key) {
+  filterBar.classList.remove('hidden');
+  if ([...filterField.options].some((o) => o.value === key)) {
+    filterField.value = key;
+  }
+  filterValue.focus();
+}
+
+btnProfile.addEventListener('click', () => {
+  if (!profileStrip.classList.contains('hidden')) {
+    profileStrip.classList.add('hidden');
+    profileHiddenFor = profileArrayId;
+    return;
+  }
+  profileHiddenFor = -1;
+  const sel = selectedNode();
+  if (sel && sel.type === 'array' && sel.id >= 0 && sel.childCount >= 3) {
+    if (profileArrayId === sel.id && currentProfile) {
+      renderProfile();
+    } else {
+      profileArrayId = -1; // force a fresh fetch
+      maybeRequestProfile();
+    }
+  }
+});
+btnProfileClose.addEventListener('click', () => {
+  profileStrip.classList.add('hidden');
+  profileHiddenFor = profileArrayId;
+});
+
+// ---- Predicate filter -----------------------------------------------------------
+
+function currentFilterArrayId() {
+  if (activeFilterInfo) {
+    return activeFilterInfo.arrayId;
+  }
+  const sel = selectedNode();
+  return sel && sel.type === 'array' ? sel.id : -1;
+}
+
+btnFilterApply.addEventListener('click', () => {
+  const arrayId = currentFilterArrayId();
+  if (arrayId < 0) {
+    return;
+  }
+  const field = filterField.value === '(value)' ? null : filterField.value;
+  vscode.postMessage({
+    type: 'setFilter',
+    id: arrayId,
+    predicate: { field, op: filterOp.value, value: filterValue.value },
+  });
+});
+filterValue.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter') {
+    btnFilterApply.click();
+  }
+});
+filterOp.addEventListener('change', updateFilterValueVisibility);
+btnFilterClear.addEventListener('click', () => {
+  const arrayId = currentFilterArrayId();
+  if (arrayId >= 0) {
+    vscode.postMessage({ type: 'setFilter', id: arrayId, predicate: null });
+  }
+});
+btnFilterChipX.addEventListener('click', () => {
+  if (activeFilterInfo) {
+    vscode.postMessage({
+      type: 'setFilter',
+      id: activeFilterInfo.arrayId,
+      predicate: null,
+    });
+  }
+});
+
+function renderFilterChip() {
+  if (activeFilterInfo) {
+    filterChipLabel.textContent =
+      `Filtered: ${activeFilterInfo.label} — ${activeFilterInfo.matched.toLocaleString()} of ${activeFilterInfo.total.toLocaleString()}`;
+    filterChip.classList.remove('hidden');
+  } else {
+    filterChip.classList.add('hidden');
+  }
+}
+
+// ---- Walk mode ------------------------------------------------------------------
+
+function walkStepTo(ordinal) {
+  if (!walk || walk.childIds.length === 0) {
+    return;
+  }
+  walk.ordinal = Math.min(
+    Math.max(0, ordinal),
+    walk.childIds.length - 1,
+  );
+  walkPos.textContent =
+    `item ${walk.ordinal + 1} / ${walk.total.toLocaleString()}` +
+    (walk.truncated ? ` (first ${walk.childIds.length.toLocaleString()})` : '');
+  vscode.postMessage({ type: 'reveal', id: walk.childIds[walk.ordinal] });
+}
+
+function walkPause() {
+  if (!walk) {
+    return;
+  }
+  walk.playing = false;
+  if (walk.timer !== undefined) {
+    clearInterval(walk.timer);
+    walk.timer = undefined;
+  }
+  btnWalkPlay.textContent = '▶';
+}
+
+function walkPlay() {
+  if (!walk || walk.childIds.length === 0) {
+    return;
+  }
+  if (walk.ordinal >= walk.childIds.length - 1) {
+    walkStepTo(0);
+  }
+  walk.playing = true;
+  btnWalkPlay.textContent = '⏸';
+  const ms = Number(walkSpeed.value) || 1000;
+  walk.timer = setInterval(() => {
+    if (!walk) {
+      return;
+    }
+    if (walk.ordinal >= walk.childIds.length - 1) {
+      walkPause();
+      return;
+    }
+    walkStepTo(walk.ordinal + 1);
+  }, ms);
+}
+
+function exitWalk() {
+  if (!walk) {
+    return;
+  }
+  walkPause();
+  walk = null;
+  walkBar.classList.add('hidden');
+}
+
+btnWalk.addEventListener('click', () => {
+  const sel = selectedNode();
+  if (sel && sel.type === 'array' && sel.id >= 0) {
+    vscode.postMessage({ type: 'walkInfo', id: sel.id });
+  }
+});
+btnWalkPrev.addEventListener('click', () => {
+  walkPause();
+  if (walk) walkStepTo(walk.ordinal - 1);
+});
+btnWalkNext.addEventListener('click', () => {
+  walkPause();
+  if (walk) walkStepTo(walk.ordinal + 1);
+});
+btnWalkPlay.addEventListener('click', () => {
+  if (!walk) {
+    return;
+  }
+  if (walk.playing) {
+    walkPause();
+  } else {
+    walkPlay();
+  }
+});
+walkSpeed.addEventListener('change', () => {
+  if (walk && walk.playing) {
+    walkPause();
+    walkPlay();
+  }
+});
+btnWalkExit.addEventListener('click', exitWalk);
 
 // ---- Toolbar -----------------------------------------------------------------
 
 btnFit.addEventListener('click', () => {
   fitView();
+  postCamera();
   draw();
 });
 
@@ -584,41 +1599,367 @@ btnOrder.addEventListener('click', () => {
   });
 });
 
+btnDepth.addEventListener('click', () => {
+  const d = nextDepth;
+  nextDepth = nextDepth >= 4 ? 2 : nextDepth + 1;
+  btnDepth.textContent = `Depth: ${nextDepth}`;
+  vscode.postMessage({ type: 'expandDepth', depth: d });
+});
+
+btnCollapse.addEventListener('click', () => {
+  fitPending = true;
+  vscode.postMessage({ type: 'collapseAll' });
+});
+
+btnBack.addEventListener('click', () => histGo(-1));
+btnFwd.addEventListener('click', () => histGo(1));
+
+btnPng.addEventListener('click', () => {
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  if (!w || !h) {
+    return;
+  }
+  const out = document.createElement('canvas');
+  out.width = w * 2;
+  out.height = h * 2;
+  const octx = out.getContext('2d');
+  const bg = getComputedStyle(document.body).getPropertyValue('--vscode-editor-background').trim() || '#1e1e1e';
+  octx.fillStyle = bg;
+  octx.fillRect(0, 0, out.width, out.height);
+  octx.drawImage(canvas, 0, 0, out.width, out.height);
+  vscode.postMessage({ type: 'exportPng', data: out.toDataURL('image/png') });
+});
+
+btnExitFocus.addEventListener('click', () => {
+  vscode.postMessage({ type: 'exitFocus' });
+});
+
+function goToLine() {
+  const line = parseInt(lineInput.value, 10);
+  if (Number.isFinite(line) && line >= 1) {
+    vscode.postMessage({ type: 'goToLine', line });
+  }
+}
+btnGoto.addEventListener('click', goToLine);
+lineInput.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter') {
+    goToLine();
+  }
+});
+
+btnReload.addEventListener('click', () => {
+  bannerEl.classList.add('hidden');
+  vscode.postMessage({ type: 'reload' });
+});
+btnBannerDismiss.addEventListener('click', () => {
+  bannerEl.classList.add('hidden');
+});
+
+// ---- Zoom controls + minimap navigation -----------------------------------------
+
+function zoomAtCenter(factor) {
+  const cx = canvas.clientWidth / 2;
+  const cy = canvas.clientHeight / 2;
+  const wx = (cx - camX) / zoom;
+  const wy = (cy - camY) / zoom;
+  zoom = Math.min(3, Math.max(0.02, zoom * factor));
+  camX = cx - wx * zoom;
+  camY = cy - wy * zoom;
+  postCamera();
+  draw();
+}
+btnZoomIn.addEventListener('click', () => zoomAtCenter(1.2));
+btnZoomOut.addEventListener('click', () => zoomAtCenter(1 / 1.2));
+zoomLabel.addEventListener('click', () => {
+  fitView();
+  postCamera();
+  draw();
+});
+
+let mmDragging = false;
+function minimapNav(ev) {
+  const rect = minimap.getBoundingClientRect();
+  const px = ev.clientX - rect.left;
+  const py = ev.clientY - rect.top;
+  if (mmScale <= 0) {
+    return;
+  }
+  const wx = (px - mmOx) / mmScale;
+  const wy = (py - mmOy) / mmScale;
+  camX = canvas.clientWidth / 2 - wx * zoom;
+  camY = canvas.clientHeight / 2 - wy * zoom;
+  postCamera();
+  draw();
+}
+minimap.addEventListener('mousedown', (ev) => {
+  mmDragging = true;
+  minimapNav(ev);
+});
+window.addEventListener('mousemove', (ev) => {
+  if (mmDragging) {
+    minimapNav(ev);
+  }
+});
+window.addEventListener('mouseup', () => {
+  mmDragging = false;
+});
+
+// ---- Keyboard -----------------------------------------------------------------
+
+function moveSelection(dir) {
+  const cur = selectedId !== null && selectedId !== undefined ? nodeById.get(selectedId) : undefined;
+  if (!cur) {
+    const root = nodes.find((n) => n.parentId === -1) || nodes[0];
+    if (root) {
+      selectNode(root.id);
+    }
+    return;
+  }
+  let target = null;
+  if (dir === 'right') {
+    const kids = childMap.get(cur.id) || [];
+    target = kids.length > 0 ? nodeById.get(kids[0]) : null;
+  } else if (dir === 'left') {
+    target = cur.parentId >= 0 ? nodeById.get(cur.parentId) : null;
+  } else {
+    const sibs = nodes
+      .filter((n) => n.parentId === cur.parentId)
+      .sort((a, b) => a.y - b.y || a.x - b.x);
+    const i = sibs.findIndex((n) => n.id === cur.id);
+    const j = dir === 'down' ? i + 1 : i - 1;
+    target = j >= 0 && j < sibs.length ? sibs[j] : null;
+  }
+  if (target) {
+    selectNode(target.id);
+    ensureVisible(target);
+    draw();
+  }
+}
+
+canvas.addEventListener('keydown', (ev) => {
+  const k = ev.key;
+  if (k === '/') {
+    ev.preventDefault();
+    searchInput.focus();
+    searchInput.select();
+  } else if (k === 'ArrowRight') {
+    ev.preventDefault();
+    moveSelection('right');
+  } else if (k === 'ArrowLeft') {
+    ev.preventDefault();
+    moveSelection('left');
+  } else if (k === 'ArrowDown') {
+    ev.preventDefault();
+    moveSelection('down');
+  } else if (k === 'ArrowUp') {
+    ev.preventDefault();
+    moveSelection('up');
+  } else if (k === 'Enter' || k === ' ') {
+    ev.preventDefault();
+    const cur = selectedId !== null && selectedId !== undefined ? nodeById.get(selectedId) : undefined;
+    if (cur) {
+      focusedId = null;
+      toggleNode(cur);
+    }
+  } else if (k === '+' || k === '=') {
+    ev.preventDefault();
+    zoomAtCenter(1.15);
+  } else if (k === '-') {
+    ev.preventDefault();
+    zoomAtCenter(1 / 1.15);
+  } else if (k === '0') {
+    ev.preventDefault();
+    fitView();
+    postCamera();
+    draw();
+  } else if (k === 'b') {
+    if (selectedId !== null && selectedId !== undefined && selectedId >= 0) {
+      vscode.postMessage({ type: 'bookmark', id: selectedId });
+    }
+  }
+});
+
+window.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape') {
+    if (walk) {
+      exitWalk();
+      return;
+    }
+    if (!inspectorEl.classList.contains('hidden')) {
+      inspectorEl.classList.add('hidden');
+    }
+    hideMenus();
+    return;
+  }
+  if (ev.altKey && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight')) {
+    const tag = (ev.target && ev.target.tagName) || '';
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
+      ev.preventDefault();
+      histGo(ev.key === 'ArrowLeft' ? -1 : 1);
+    }
+  }
+});
+
 // ---- Host protocol -----------------------------------------------------------
 
 window.addEventListener('message', (ev) => {
   const msg = ev.data;
-  if (!msg || msg.type !== 'graph') {
+  if (!msg) {
+    return;
+  }
+  if (msg.type === 'note') {
+    showNote(msg.text || '');
+    return;
+  }
+  if (msg.type === 'fileChanged') {
+    bannerEl.classList.remove('hidden');
+    return;
+  }
+  if (msg.type === 'searchResults') {
+    if (msg.query !== searchInput.value.trim()) {
+      return; // stale response for an older query
+    }
+    matchIds = msg.ids || [];
+    matchCardSet = new Set(msg.cardIds || []);
+    matchTotal = msg.total || 0;
+    matchIdx = -1;
+    searchCount.textContent =
+      matchTotal === 0
+        ? '0 matches'
+        : `${matchTotal.toLocaleString()} match${matchTotal === 1 ? '' : 'es'}${msg.truncated ? ' (capped)' : ''}`;
+    draw();
+    return;
+  }
+  if (msg.type === 'text') {
+    inspectorRaw = msg.text || '';
+    inspectorTitle.textContent = msg.label || 'Text';
+    inspectorFind.value = '';
+    renderInspector();
+    inspectorEl.classList.remove('hidden');
+    return;
+  }
+  if (msg.type === 'profile') {
+    if (msg.arrayId !== selectedId) {
+      return; // stale: the selection moved on
+    }
+    profileArrayId = msg.arrayId;
+    currentProfile = msg.profile || null;
+    if (profileHiddenFor !== profileArrayId) {
+      renderProfile();
+    } else {
+      populateFilterFields();
+    }
+    return;
+  }
+  if (msg.type === 'walkInfo') {
+    if (!msg.childIds || msg.childIds.length === 0) {
+      return;
+    }
+    exitWalk();
+    walk = {
+      arrayId: msg.arrayId,
+      childIds: msg.childIds,
+      total: msg.total || msg.childIds.length,
+      truncated: !!msg.truncated,
+      ordinal: 0,
+      playing: false,
+      timer: undefined,
+    };
+    const arrNode = nodeById.get(msg.arrayId);
+    walkLabel.textContent = `Walk — ${arrNode ? arrNode.name || arrNode.header : 'array'}`;
+    walkBar.classList.remove('hidden');
+    const at = walk.childIds.indexOf(selectedId);
+    walkStepTo(at >= 0 ? at : 0);
+    return;
+  }
+  if (msg.type !== 'graph') {
     return;
   }
   nodes = msg.nodes || [];
   edges = msg.edges || [];
   nodeById = new Map(nodes.map((n) => [n.id, n]));
   fanout = new Map();
+  childMap = new Map();
   for (const e of edges) {
     fanout.set(e.fromId, (fanout.get(e.fromId) || 0) + 1);
+    if (!childMap.has(e.fromId)) {
+      childMap.set(e.fromId, []);
+    }
+    childMap.get(e.fromId).push(e.toId);
   }
   totalNodes = msg.totalNodes || 0;
   fileName = msg.fileName || '';
   graphWidth = msg.width || 0;
   graphHeight = msg.height || 0;
   orderMode = msg.orderMode || 'source';
+  errorCount = msg.errorCount || 0;
+  isJsonl = !!msg.isJsonl;
+  bookmarkIds = new Set(msg.bookmarkIds || []);
+  bookmarksList = msg.bookmarks || [];
+  activeFilterInfo = msg.filterInfo || null;
+  renderFilterChip();
   if (selectedId !== null && !nodeById.has(selectedId)) {
     selectedId = null;
   }
   tbFile.textContent = fileName;
   tbCounts.textContent =
-    `${totalNodes.toLocaleString()} nodes · ${nodes.length.toLocaleString()} cards`;
+    `${totalNodes.toLocaleString()} nodes · ${nodes.length.toLocaleString()} cards` +
+    (errorCount > 0 ? ` · ${errorCount.toLocaleString()} bad line${errorCount === 1 ? '' : 's'}` : '');
   btnOrder.textContent = `Order: ${orderMode === 'source' ? 'Source' : 'Small first'}`;
+  gotolineEl.classList.toggle('hidden', !isJsonl);
+  if (msg.focusPath) {
+    focusLabel.textContent = `Focused: ${msg.focusPath}`;
+    focusChip.classList.remove('hidden');
+  } else {
+    focusChip.classList.add('hidden');
+  }
+  if (msg.note) {
+    showNote(msg.note);
+  }
   refreshPalette();
-  if (fitPending) {
+
+  if (msg.restore && (msg.restore.camera || msg.restore.selectedId !== null)) {
+    fitPending = false;
+    if (msg.restore.camera) {
+      camX = msg.restore.camera.x;
+      camY = msg.restore.camera.y;
+      zoom = msg.restore.camera.zoom;
+    }
+    if (msg.restore.selectedId !== null && nodeById.has(msg.restore.selectedId)) {
+      selectedId = msg.restore.selectedId;
+    }
+    anchorPending = null;
+  } else if (msg.focusId !== null && msg.focusId !== undefined && nodeById.has(msg.focusId)) {
+    fitPending = false;
+    const target = nodeById.get(msg.focusId);
+    focusedId = msg.focusId;
+    selectNode(msg.focusId, { post: false });
+    centerOn(target);
+    anchorPending = null;
+    postCamera();
+  } else if (fitPending) {
     fitPending = false;
     fitView();
+  } else if (anchorPending && nodeById.has(anchorPending.id)) {
+    const n = nodeById.get(anchorPending.id);
+    const nsx = (n.x + n.w / 2) * zoom + camX;
+    const nsy = (n.y + n.h / 2) * zoom + camY;
+    camX += anchorPending.sx - nsx;
+    camY += anchorPending.sy - nsy;
+    anchorPending = null;
+    postCamera();
   }
+  updateCrumbs();
+  updateLegend();
+  updateHistButtons();
+  maybeRequestProfile();
+  updateWalkButton();
   draw();
 });
 
 window.addEventListener('resize', resize);
 refreshPalette();
+updateHistButtons();
 resize();
 vscode.postMessage({ type: 'ready' });

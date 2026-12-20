@@ -1,6 +1,8 @@
 {
   "activationEvents": [
     "onCommand:jsonFlowViewer.open",
+    "onCommand:jsonFlowViewer.revealFromEditor",
+    "onCommand:jsonFlowViewer.compare",
     "onLanguage:json",
     "onLanguage:jsonl"
   ],
@@ -17,6 +19,14 @@
           "light": "media/flow-light.svg",
           "dark": "media/flow-dark.svg"
         }
+      },
+      {
+        "command": "jsonFlowViewer.revealFromEditor",
+        "title": "JSON Flow: Show Node at Cursor in Flowchart"
+      },
+      {
+        "command": "jsonFlowViewer.compare",
+        "title": "JSON Flow: Compare with Another File…"
       }
     ],
     "menus": {
@@ -24,19 +34,34 @@
         {
           "command": "jsonFlowViewer.open",
           "group": "navigation",
+          "when": "resourceExtname == .json || resourceExtname == .jsonl || resourceExtname == .gz"
+        },
+        {
+          "command": "jsonFlowViewer.revealFromEditor",
+          "group": "navigation",
           "when": "resourceExtname == .json || resourceExtname == .jsonl"
+        },
+        {
+          "command": "jsonFlowViewer.compare",
+          "group": "navigation",
+          "when": "resourceExtname == .json || resourceExtname == .jsonl || resourceExtname == .gz"
         }
       ],
       "editor/title/context": [
         {
           "command": "jsonFlowViewer.open",
           "group": "navigation",
-          "when": "resourceExtname == .json || resourceExtname == .jsonl"
+          "when": "resourceExtname == .json || resourceExtname == .jsonl || resourceExtname == .gz"
         }
       ],
       "editor/context": [
         {
           "command": "jsonFlowViewer.open",
+          "group": "navigation",
+          "when": "resourceExtname == .json || resourceExtname == .jsonl || resourceExtname == .gz"
+        },
+        {
+          "command": "jsonFlowViewer.revealFromEditor",
           "group": "navigation",
           "when": "resourceExtname == .json || resourceExtname == .jsonl"
         }
@@ -45,9 +70,40 @@
         {
           "command": "jsonFlowViewer.open",
           "group": "navigation",
-          "when": "resourceExtname == .json || resourceExtname == .jsonl"
+          "when": "resourceExtname == .json || resourceExtname == .jsonl || resourceExtname == .gz"
+        },
+        {
+          "command": "jsonFlowViewer.compare",
+          "group": "navigation",
+          "when": "resourceExtname == .json || resourceExtname == .jsonl || resourceExtname == .gz"
         }
       ]
+    },
+    "configuration": {
+      "title": "JSON Flow Viewer",
+      "properties": {
+        "jsonFlowViewer.chunkSize": {
+          "type": "number",
+          "default": 50,
+          "minimum": 5,
+          "description": "Child cards shown per chunk for very wide containers before a '+N more' pager card appears."
+        },
+        "jsonFlowViewer.rowCap": {
+          "type": "number",
+          "default": 10,
+          "minimum": 2,
+          "description": "Rows shown inside a card before a '+N fields' expander row appears."
+        },
+        "jsonFlowViewer.defaultOrder": {
+          "type": "string",
+          "enum": [
+            "source",
+            "small-first"
+          ],
+          "default": "source",
+          "description": "Initial child ordering: document order, or smallest subtrees first."
+        }
+      }
     }
   },
   "description": "Fast, scalable JSON / JSONL flowchart viewer \u2014 indexes and navigates million-node log files, renders the expanded region on Canvas.",
@@ -77,10 +133,11 @@
     "package": "vsce package",
     "test": "npm run compile && node --test \"out/test/*.test.js\"",
     "bench": "npm run compile && node scripts/bench.js",
+    "stress": "npm run compile && node scripts/stress.js",
     "vscode:prepublish": "npm run compile",
     "watch": "tsc -watch -p ./"
   },
-  "version": "0.2.0",
+  "version": "0.3.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/nishad10/json-flow-viewer"

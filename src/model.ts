@@ -10,6 +10,7 @@
  */
 
 import { JsonIndex, NodeType } from './indexer';
+import { Predicate, filterArrayChildren } from './profile';
 
 /** Card header height in world units. */
 export const HEADER_H = 36;
@@ -36,6 +37,16 @@ export interface ViewState {
   chunkShown: Map<number, number>;
   heatOpen: Set<number>;
   orderMode: OrderMode;
+  /** Index id of the focus/isolate root; -1 = whole document. */
+  focusRoot: number;
+  /** Child cards per chunk (setting: jsonFlowViewer.chunkSize). */
+  chunkSize: number;
+  /** Rows per card before the "+N fields" expander (setting: rowCap). */
+  rowCap: number;
+  /** Index id of the array the predicate filter applies to; -1 = none. */
+  filterArrayId: number;
+  /** Active predicate filter (see profile.ts); null = unfiltered. */
+  filter: Predicate | null;
 }
 
 export function createViewState(): ViewState {
@@ -45,6 +56,11 @@ export function createViewState(): ViewState {
     chunkShown: new Map<number, number>(),
     heatOpen: new Set<number>(),
     orderMode: 'source',
+    focusRoot: -1,
+    chunkSize: CHUNK,
+    rowCap: ROW_CAP,
+    filterArrayId: -1,
+    filter: null,
   };
 }
 
@@ -62,6 +78,12 @@ export interface DisplayRow {
   valueType?: NodeType;
   /** Container rows only: "{n}" / "[n]" / "[r×c]" summary. */
   summary?: string;
+  /** Value rows only: true when the underlying string is long (>80 chars),
+   * so a click should open the full-text inspector instead of toggling. */
+  longString?: boolean;
+  /** Value rows only: muted annotation drawn after the value (e.g. an
+   * epoch timestamp rendered as a date). */
+  hint?: string;
 }
 
 export interface HeatInfo {
@@ -69,6 +91,19 @@ export interface HeatInfo {
   cols: number;
   /** Row-major cell values, length rows*cols (<= 1024). */
   values: number[];
+  /** [value, count] pairs for the values present, most frequent first,
+   * capped at 20 — feeds the renderer's legend strip. */
+  valueCounts: [number, number][];
+}
+
+function countValues(values: number[]): [number, number][] {
+  const counts = new Map<number, number>();
+  for (const v of values) {
+    counts.set(v, (counts.get(v) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0] - b[0])
+    .slice(0, 20);
 }
 
 export type DisplayKind = 'card' | 'pager' | 'heatmap';
@@ -105,6 +140,12 @@ export interface DisplayNode {
   heatEligible: boolean;
   /** "steps > 122 > view" — root omitted. */
   path: string;
+  /** Shape warning: this card deviates from its array's modal shape, or is
+   * a ragged array-of-arrays. Renderer draws a warning badge. */
+  warn: boolean;
+  /** For array cards: how many object children deviate from the modal
+   * key-set (0 when the array is uniform or not object-shaped). */
+  warnCount: number;
   heat?: HeatInfo;
   /** Visible child cards (chunk-limited), in display order. */
   children: DisplayNode[];
@@ -180,7 +221,7 @@ export function detectHeatmap(index: JsonIndex, id: number): HeatInfo | null {
     if (values.some((v) => Number.isNaN(v))) {
       return null;
     }
-    return { rows: 1, cols: kids.length, values };
+    return { rows: 1, cols: kids.length, values, valueCounts: countValues(values) };
   }
 
   if (kids.length >= 2 && kids.length <= 32) {
@@ -202,7 +243,7 @@ export function detectHeatmap(index: JsonIndex, id: number): HeatInfo | null {
           values.push(v);
         }
       }
-      return { rows: kids.length, cols, values };
+      return { rows: kids.length, cols, values, valueCounts: countValues(values) };
     }
   }
 
@@ -230,6 +271,207 @@ export function orderedChildren(
   return kids;
 }
 
+/**
+ * Children of a node as the display model should show them: display order,
+ * with the predicate filter applied when this node is the filter target.
+ * Shape warnings deliberately do NOT use this — they describe the full,
+ * unfiltered set (see shapeInfoOf).
+ */
+export function displayChildIds(
+  index: JsonIndex,
+  state: ViewState,
+  id: number,
+): number[] {
+  const kids = orderedChildren(index, id, state.orderMode);
+  if (state.filter !== null && state.filterArrayId === id) {
+    const matched = new Set(filterArrayChildren(index, id, state.filter));
+    return kids.filter((k) => matched.has(k));
+  }
+  return kids;
+}
+
+/**
+ * The card-children of an array in display order (non-empty containers,
+ * filter applied when this array is the filter target) — the list walk
+ * mode steps through.
+ */
+export function walkChildIds(
+  index: JsonIndex,
+  state: ViewState,
+  arrayId: number,
+): number[] {
+  return displayChildIds(index, state, arrayId).filter((kid) => {
+    const t = index.type[kid];
+    return (t === 'object' || t === 'array') && index.childCount[kid] > 0;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Paths, hints, shape warnings
+// ---------------------------------------------------------------------------
+
+/** Ancestor index ids of a node, root-first, excluding the node itself. */
+export function ancestorsOf(index: JsonIndex, id: number): number[] {
+  const out: number[] = [];
+  let p = index.parentId[id];
+  while (p >= 0) {
+    out.push(p);
+    p = index.parentId[p];
+  }
+  return out.reverse();
+}
+
+/** "steps > 122 > view" — the root contributes no segment. */
+export function displayPathOf(index: JsonIndex, id: number): string {
+  const parts: string[] = [];
+  let cur = id;
+  while (cur >= 0 && index.parentId[cur] >= 0) {
+    parts.unshift(index.key[cur] ?? '');
+    cur = index.parentId[cur];
+  }
+  return parts.join(' > ');
+}
+
+/**
+ * JS-style access path: `steps[122].view`. Array children (including JSONL
+ * line roots, whose key is the line number) render as `[n]`; identifier-safe
+ * object keys as `.key`; anything else as `["key"]`.
+ */
+export function jsonPathOf(index: JsonIndex, id: number): string {
+  type Seg = { kind: 'prop' | 'index' | 'quoted'; key: string };
+  const segs: Seg[] = [];
+  let cur = id;
+  while (cur >= 0 && index.parentId[cur] >= 0) {
+    const parent = index.parentId[cur];
+    const key = index.key[cur] ?? '';
+    if (index.type[parent] === 'array') {
+      segs.unshift({ kind: 'index', key });
+    } else if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key)) {
+      segs.unshift({ kind: 'prop', key });
+    } else {
+      segs.unshift({ kind: 'quoted', key });
+    }
+    cur = parent;
+  }
+  let out = '';
+  for (const s of segs) {
+    if (s.kind === 'index') {
+      out += `[${s.key}]`;
+    } else if (s.kind === 'quoted') {
+      out += `[${JSON.stringify(s.key)}]`;
+    } else {
+      out += out === '' ? s.key : `.${s.key}`;
+    }
+  }
+  return out;
+}
+
+const TIME_KEY = /(time|date|timestamp)/i;
+const TS_KEY = /(^|_)ts($|_)/i;
+
+/**
+ * General JSON convention, no domain knowledge: a numeric value under a
+ * time-ish key (time/date/timestamp, or a standalone `ts` segment) that
+ * falls in a plausible epoch range gets a human-date hint. Seconds are
+ * 1e9–2e9, milliseconds 1e12–2e12.
+ */
+export function timestampHint(
+  key: string | null,
+  type: NodeType,
+  preview: string | null,
+): string | undefined {
+  if (!key || type !== 'number' || preview === null) {
+    return undefined;
+  }
+  if (!TIME_KEY.test(key) && !TS_KEY.test(key)) {
+    return undefined;
+  }
+  const v = Number(preview);
+  if (!Number.isFinite(v)) {
+    return undefined;
+  }
+  let ms: number;
+  if (v >= 1e9 && v <= 2e9) {
+    ms = v * 1000;
+  } else if (v >= 1e12 && v <= 2e12) {
+    ms = v;
+  } else {
+    return undefined;
+  }
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) {
+    return undefined;
+  }
+  return `→ ${d.toISOString().slice(0, 16).replace('T', ' ')}`;
+}
+
+export interface ShapeInfo {
+  /** Object children whose key-set differs from the modal key-set. */
+  deviants: Set<number>;
+  count: number;
+}
+
+/**
+ * Generic shape check for an array of objects: when at least 3 children
+ * are objects and they make up >= 60% of the array, the most common
+ * key-set is the modal shape; objects deviating from it are flagged.
+ */
+export function shapeInfoOf(index: JsonIndex, parentId: number): ShapeInfo {
+  const empty: ShapeInfo = { deviants: new Set(), count: 0 };
+  if (index.type[parentId] !== 'array') {
+    return empty;
+  }
+  const kids = index.children(parentId);
+  const objs = kids.filter((k) => index.type[k] === 'object');
+  if (objs.length < 3 || objs.length < Math.ceil(kids.length * 0.6)) {
+    return empty;
+  }
+  const sigOf = (objId: number): string =>
+    index
+      .children(objId)
+      .map((c) => index.key[c] ?? '')
+      .sort()
+      .join('\u0001');
+  const freq = new Map<string, number>();
+  const sigs = new Map<number, string>();
+  for (const o of objs) {
+    const s = sigOf(o);
+    sigs.set(o, s);
+    freq.set(s, (freq.get(s) ?? 0) + 1);
+  }
+  let modal = '';
+  let modalCount = -1;
+  for (const [s, n] of freq) {
+    if (n > modalCount) {
+      modal = s;
+      modalCount = n;
+    }
+  }
+  const deviants = new Set<number>();
+  for (const o of objs) {
+    if (sigs.get(o) !== modal) {
+      deviants.add(o);
+    }
+  }
+  return { deviants, count: deviants.size };
+}
+
+/** True for an array-of-arrays whose rows have inconsistent lengths. */
+export function isRaggedArray(index: JsonIndex, id: number): boolean {
+  if (index.type[id] !== 'array') {
+    return false;
+  }
+  const lengths = new Set<number>();
+  let arrayKids = 0;
+  for (const kid of index.children(id)) {
+    if (index.type[kid] === 'array') {
+      arrayKids++;
+      lengths.add(index.childCount[kid]);
+    }
+  }
+  return arrayKids >= 2 && lengths.size > 1;
+}
+
 // ---------------------------------------------------------------------------
 // Display tree construction
 // ---------------------------------------------------------------------------
@@ -238,7 +480,17 @@ interface BuildCtx {
   index: JsonIndex;
   state: ViewState;
   heatCache: Map<number, HeatInfo | null>;
+  shapeCache: Map<number, ShapeInfo>;
   nextPagerId: number;
+}
+
+function shapeOf(ctx: BuildCtx, parentId: number): ShapeInfo {
+  let info = ctx.shapeCache.get(parentId);
+  if (info === undefined) {
+    info = shapeInfoOf(ctx.index, parentId);
+    ctx.shapeCache.set(parentId, info);
+  }
+  return info;
 }
 
 function heatOf(ctx: BuildCtx, id: number): HeatInfo | null {
@@ -252,7 +504,7 @@ function heatOf(ctx: BuildCtx, id: number): HeatInfo | null {
 
 function buildRows(ctx: BuildCtx, id: number): DisplayRow[] {
   const { index, state } = ctx;
-  const kids = orderedChildren(index, id, state.orderMode);
+  const kids = displayChildIds(index, state, id);
   const rows: DisplayRow[] = [];
 
   for (const kid of kids) {
@@ -271,7 +523,9 @@ function buildRows(ctx: BuildCtx, id: number): DisplayRow[] {
           valueType: type,
         });
       } else {
-        const heat = heatOf(ctx, kid);
+        const kidFiltered =
+          state.filter !== null && state.filterArrayId === kid;
+        const heat = kidFiltered ? null : heatOf(ctx, kid);
         const summary =
           heat && !state.heatOpen.has(kid)
             ? heatSummary(heat)
@@ -287,6 +541,7 @@ function buildRows(ctx: BuildCtx, id: number): DisplayRow[] {
     } else {
       const value = formatValue(index, kid);
       const truncated = truncateRow(key, value);
+      const preview = index.valuePreview[kid] ?? '';
       rows.push({
         kind: 'value',
         childId: kid,
@@ -294,6 +549,11 @@ function buildRows(ctx: BuildCtx, id: number): DisplayRow[] {
         text: truncated.text,
         value: truncated.value,
         valueType: type,
+        // valuePreview is capped at 80 chars + '…', so a trailing ellipsis
+        // on a string means the full text is longer than what a row shows.
+        longString:
+          type === 'string' && preview.endsWith('…') ? true : undefined,
+        hint: timestampHint(key, type, index.valuePreview[kid]),
       });
     }
   }
@@ -303,16 +563,17 @@ function buildRows(ctx: BuildCtx, id: number): DisplayRow[] {
 function capRows(
   rows: DisplayRow[],
   rowsExpanded: boolean,
+  cap: number,
 ): { shown: DisplayRow[]; total: number } {
-  if (rowsExpanded || rows.length <= ROW_CAP) {
+  if (rowsExpanded || rows.length <= cap) {
     return { shown: rows, total: rows.length };
   }
-  const shown = rows.slice(0, ROW_CAP - 1);
+  const shown = rows.slice(0, cap - 1);
   shown.push({
     kind: 'more',
     childId: -1,
     key: null,
-    text: `+${rows.length - (ROW_CAP - 1)} fields`,
+    text: `+${rows.length - (cap - 1)} fields`,
   });
   return { shown, total: rows.length };
 }
@@ -320,7 +581,7 @@ function capRows(
 function estimateWidth(header: string, rows: DisplayRow[], hasKids: boolean): number {
   let maxLen = header.length + (hasKids ? 5 : 0); // room for the +N badge
   for (const r of rows) {
-    maxLen = Math.max(maxLen, r.text.length);
+    maxLen = Math.max(maxLen, r.text.length + (r.hint ? r.hint.length + 1 : 0));
   }
   const w = Math.ceil(maxLen * CHAR_W) + CARD_PAD_H;
   return Math.min(340, Math.max(170, w));
@@ -372,8 +633,25 @@ function makeCard(
     hasChildren: false,
     heatEligible: false,
     path,
+    warn: false,
+    warnCount: 0,
     children: [],
   };
+
+  // Shape warnings (generic): an object child of an array whose key-set
+  // deviates from the array's modal shape, or a ragged array-of-arrays.
+  const parentIdx = index.parentId[id];
+  if (parentIdx >= 0 && index.type[parentIdx] === 'array' && type === 'object') {
+    if (shapeOf(ctx, parentIdx).deviants.has(id)) {
+      base.warn = true;
+    }
+  }
+  if (type === 'array') {
+    base.warnCount = shapeOf(ctx, id).count;
+    if (isRaggedArray(index, id)) {
+      base.warn = true;
+    }
+  }
 
   if (type !== 'object' && type !== 'array') {
     // Only reachable for a primitive document root: a one-row card.
@@ -395,7 +673,10 @@ function makeCard(
     return base;
   }
 
-  const heat = type === 'array' ? heatOf(ctx, id) : null;
+  // A filtered array renders as a normal card: the heatmap summarises the
+  // full child set, which is exactly what the filter is narrowing down.
+  const filtered = state.filter !== null && state.filterArrayId === id;
+  const heat = type === 'array' && !filtered ? heatOf(ctx, id) : null;
   base.heatEligible = heat !== null;
 
   if (heat && !state.heatOpen.has(id)) {
@@ -414,7 +695,7 @@ function makeCard(
   }
 
   const allRows = buildRows(ctx, id);
-  const capped = capRows(allRows, state.rowsExpanded.has(id));
+  const capped = capRows(allRows, state.rowsExpanded.has(id), state.rowCap);
   base.rows = capped.shown;
   base.totalRows = capped.total;
   base.header = `${name} ${bracketSummary(index, id)}`;
@@ -428,7 +709,7 @@ function makeCard(
 /** Index ids of children that become cards (non-empty containers). */
 function containerChildIds(ctx: BuildCtx, id: number): number[] {
   const { index } = ctx;
-  return orderedChildren(index, id, ctx.state.orderMode).filter((kid) => {
+  return displayChildIds(index, ctx.state, id).filter((kid) => {
     const t = index.type[kid];
     return (t === 'object' || t === 'array') && index.childCount[kid] > 0;
   });
@@ -447,7 +728,7 @@ function makePager(
     parentIndexId: parent.indexId,
     depth: parent.depth + 1,
     header: `+${remaining} more`,
-    sublabel: `click to show next ${CHUNK}`,
+    sublabel: `click to show next ${ctx.state.chunkSize}`,
     rows: [],
     totalRows: 0,
     w: 200,
@@ -460,6 +741,8 @@ function makePager(
     hasChildren: false,
     heatEligible: false,
     path: parent.path,
+    warn: false,
+    warnCount: 0,
     children: [],
   };
 }
@@ -469,11 +752,12 @@ function makeChildren(ctx: BuildCtx, dn: DisplayNode): DisplayNode[] {
     return [];
   }
   const cardIds = containerChildIds(ctx, dn.indexId);
+  const chunk = ctx.state.chunkSize;
   let shownCount = cardIds.length;
   let pager: DisplayNode | null = null;
-  if (cardIds.length > CHUNK) {
+  if (cardIds.length > chunk) {
     const chunks = ctx.state.chunkShown.get(dn.indexId) ?? 1;
-    shownCount = Math.min(cardIds.length, chunks * CHUNK);
+    shownCount = Math.min(cardIds.length, chunks * chunk);
     if (shownCount < cardIds.length) {
       pager = makePager(ctx, dn, cardIds.length - shownCount);
     }
@@ -504,9 +788,11 @@ export function buildDisplayTree(
     index,
     state,
     heatCache: new Map<number, HeatInfo | null>(),
+    shapeCache: new Map<number, ShapeInfo>(),
     nextPagerId: -2,
   };
-  const root = makeCard(ctx, rootId, -1, 0, '');
+  const rootPath = rootId === 0 ? '' : displayPathOf(index, rootId);
+  const root = makeCard(ctx, rootId, -1, 0, rootPath);
   const stack: DisplayNode[] = [root];
   while (stack.length > 0) {
     const dn = stack.pop()!;
@@ -523,7 +809,11 @@ export function buildDisplayTree(
  * arrays with at most CHUNK children. Big arrays (the 245-step list) start
  * collapsed, so the first paint stays compact; one click opens chunk 1.
  */
-export function initialExpanded(index: JsonIndex, rootId = 0): Set<number> {
+export function initialExpanded(
+  index: JsonIndex,
+  rootId = 0,
+  chunkSize: number = CHUNK,
+): Set<number> {
   const out = new Set<number>();
   if (!index.hasChildren(rootId)) {
     return out;
@@ -536,9 +826,44 @@ export function initialExpanded(index: JsonIndex, rootId = 0): Set<number> {
     const type = index.type[kid];
     if (type === 'object') {
       out.add(kid);
-    } else if (type === 'array' && index.childCount[kid] <= CHUNK) {
+    } else if (type === 'array' && index.childCount[kid] <= chunkSize) {
       out.add(kid);
     }
   }
   return out;
+}
+
+/**
+ * Make a node visible: expand every ancestor, open heatmap ancestors into
+ * normal cards (their children are not cards in heatmap form), and raise
+ * chunkShown on any chunked ancestor so the child on the path is inside
+ * the shown chunks. Used by search jumps, go-to-line and editor reveal.
+ */
+export function revealNode(index: JsonIndex, state: ViewState, id: number): void {
+  if (id < 0 || id >= index.count) {
+    return;
+  }
+  const chain = [...ancestorsOf(index, id), id];
+  for (let i = 0; i < chain.length - 1; i++) {
+    const a = chain[i];
+    if (!index.hasChildren(a)) {
+      continue;
+    }
+    state.expanded.add(a);
+    if (detectHeatmap(index, a) !== null) {
+      state.heatOpen.add(a);
+    }
+    const next = chain[i + 1];
+    const cards = orderedChildren(index, a, state.orderMode).filter((kid) => {
+      const t = index.type[kid];
+      return (t === 'object' || t === 'array') && index.childCount[kid] > 0;
+    });
+    const pos = cards.indexOf(next);
+    if (pos >= state.chunkSize) {
+      const need = Math.floor(pos / state.chunkSize) + 1;
+      if ((state.chunkShown.get(a) ?? 1) < need) {
+        state.chunkShown.set(a, need);
+      }
+    }
+  }
 }
