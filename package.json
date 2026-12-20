@@ -76,10 +76,11 @@
     "compile": "tsc -p ./",
     "package": "vsce package",
     "test": "npm run compile && node --test \"out/test/*.test.js\"",
+    "bench": "npm run compile && node scripts/bench.js",
     "vscode:prepublish": "npm run compile",
     "watch": "tsc -watch -p ./"
   },
-  "version": "0.1.1",
+  "version": "0.2.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/nishad10/json-flow-viewer"

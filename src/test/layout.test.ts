@@ -1,88 +1,135 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildJsonIndex } from '../indexer';
-import { layoutTree, LEVEL_W } from '../layout';
+import {
+  buildDisplayTree,
+  createViewState,
+  DisplayNode,
+  ViewState,
+} from '../model';
+import { layoutDisplayTree, SIBLING_GAP } from '../layout';
 
-const TEXT = '{"a":{"x":1,"y":2},"b":[10,20],"c":"leaf"}';
+function stateWith(expanded: number[], extra?: Partial<ViewState>): ViewState {
+  const s = createViewState();
+  s.expanded = new Set(expanded);
+  return Object.assign(s, extra);
+}
 
-test('collapsed root only = exactly 1 visible node, no edges', () => {
-  const idx = buildJsonIndex(TEXT);
-  const layout = layoutTree(idx, new Set());
-  assert.equal(layout.nodes.length, 1);
-  assert.equal(layout.nodes[0].id, 0);
-  assert.equal(layout.edges.length, 0);
-});
-
-test('expanding levels increases visible count monotonically', () => {
-  const idx = buildJsonIndex(TEXT);
-  const counts: number[] = [];
-  const expanded = new Set<number>();
-
-  counts.push(layoutTree(idx, expanded).nodes.length); // root only
-  expanded.add(0);
-  counts.push(layoutTree(idx, expanded).nodes.length); // + a, b, c
-  for (const kid of idx.children(0)) {
-    expanded.add(kid);
-  }
-  counts.push(layoutTree(idx, expanded).nodes.length); // + all grandchildren
-
-  assert.deepEqual(counts, [1, 4, 8]);
-  for (let i = 1; i < counts.length; i++) {
-    assert.ok(counts[i] > counts[i - 1]);
-  }
-  // Fully expanded = every node in the index is visible.
-  assert.equal(counts[counts.length - 1], idx.count);
-});
-
-test('no two visible nodes share the same (x, y); x follows depth', () => {
-  const idx = buildJsonIndex(TEXT);
-  const expanded = new Set<number>();
+function expandAll(idx: ReturnType<typeof buildJsonIndex>): Set<number> {
+  const out = new Set<number>();
   for (let id = 0; id < idx.count; id++) {
-    expanded.add(id);
-  }
-  const layout = layoutTree(idx, expanded);
-  const seen = new Set<string>();
-  for (const n of layout.nodes) {
-    const key = `${n.x},${n.y}`;
-    assert.ok(!seen.has(key), `duplicate position ${key}`);
-    seen.add(key);
-    assert.equal(n.x, idx.depth[n.id] * LEVEL_W);
-  }
-  assert.equal(seen.size, idx.count);
-});
-
-test('parent y is within the y range of its visible children', () => {
-  const idx = buildJsonIndex(TEXT);
-  const expanded = new Set<number>([0]);
-  for (const kid of idx.children(0)) {
-    expanded.add(kid);
-  }
-  const layout = layoutTree(idx, expanded);
-  const yOf = new Map(layout.nodes.map((n) => [n.id, n.y]));
-
-  for (const parent of layout.nodes) {
-    const kids = idx
-      .children(parent.id)
-      .filter((k) => yOf.has(k) && expanded.has(parent.id));
-    if (kids.length === 0) {
-      continue;
+    if (idx.hasChildren(id)) {
+      out.add(id);
     }
-    const ys = kids.map((k) => yOf.get(k)!);
-    const py = yOf.get(parent.id)!;
-    assert.ok(py >= Math.min(...ys) && py <= Math.max(...ys),
-      `parent ${parent.id} y=${py} outside children ${ys}`);
-    // Internal node y is the midpoint of first/last child.
-    assert.equal(py, (ys[0] + ys[ys.length - 1]) / 2);
+  }
+  return out;
+}
+
+function rectsOverlap(a: DisplayNode, b: DisplayNode): boolean {
+  return (
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+  );
+}
+
+test('no two laid-out cards overlap on a fully expanded tree', () => {
+  const doc = {
+    a: { x: 1, y: 2 },
+    b: [{ p: 1 }, { q: 2 }],
+    c: { z: [1, 2, 3], w: { deep: true } },
+  };
+  const idx = buildJsonIndex(JSON.stringify(doc));
+  const tree = buildDisplayTree(idx, stateWith([...expandAll(idx)]));
+  const layout = layoutDisplayTree(tree);
+  assert.ok(layout.nodes.length >= 8);
+  for (let i = 0; i < layout.nodes.length; i++) {
+    for (let j = i + 1; j < layout.nodes.length; j++) {
+      assert.ok(
+        !rectsOverlap(layout.nodes[i], layout.nodes[j]),
+        `cards ${layout.nodes[i].id} and ${layout.nodes[j].id} overlap`,
+      );
+    }
   }
 });
 
-test('edges only connect visible parent->child pairs', () => {
-  const idx = buildJsonIndex(TEXT);
-  const layout = layoutTree(idx, new Set([0]));
-  const visible = new Set(layout.nodes.map((n) => n.id));
-  assert.equal(layout.edges.length, 3);
-  for (const e of layout.edges) {
-    assert.ok(visible.has(e.from) && visible.has(e.to));
-    assert.equal(idx.parentId[e.to], e.from);
+test('x increases with display depth; same-depth cards share a column x', () => {
+  const idx = buildJsonIndex('{"a":{"x":1},"b":{"y":2}}');
+  const tree = buildDisplayTree(idx, stateWith([0]));
+  const layout = layoutDisplayTree(tree);
+  const byId = new Map(layout.nodes.map((n) => [n.id, n]));
+  const root = byId.get(0)!;
+  for (const child of tree.children) {
+    const laid = byId.get(child.id)!;
+    assert.ok(laid.x > root.x);
   }
+  const xs = new Set(tree.children.map((c) => byId.get(c.id)!.x));
+  assert.equal(xs.size, 1);
+});
+
+test('variable card heights: a tall sibling pushes the next sibling down by its full height + gap', () => {
+  const idx = buildJsonIndex(
+    '{"tall":{"a":1,"b":2,"c":3,"d":4,"e":5},"small":{"x":1}}',
+  );
+  const tree = buildDisplayTree(idx, stateWith([0]));
+  const layout = layoutDisplayTree(tree);
+  const byId = new Map(layout.nodes.map((n) => [n.id, n]));
+  const tall = byId.get(tree.children[0].id)!;
+  const small = byId.get(tree.children[1].id)!;
+  assert.ok(tall.h > small.h, 'tall card (5 rows) should be taller');
+  assert.ok(
+    small.y - (tall.y + tall.h) >= SIBLING_GAP - 0.01,
+    `gap was ${small.y - (tall.y + tall.h)}`,
+  );
+});
+
+test('parent clamp: parent of a >1000px span sits within 480px of the span top', () => {
+  const steps = Array.from({ length: 100 }, () => ({ a: 1 }));
+  const idx = buildJsonIndex(JSON.stringify({ steps }));
+  const stepsId = idx.children(0)[0];
+  const tree = buildDisplayTree(idx, stateWith([0, stepsId]));
+  const layout = layoutDisplayTree(tree);
+  const byId = new Map(layout.nodes.map((n) => [n.id, n]));
+
+  const stepsNode = byId.get(stepsId)!;
+  const firstStep = byId.get(stepsNode.children[0].id)!;
+  const stepsCenter = stepsNode.y + stepsNode.h / 2;
+  assert.ok(
+    stepsCenter - firstStep.y <= 480 + 0.01,
+    `steps centre ${stepsCenter} vs span top ${firstStep.y}`,
+  );
+  assert.ok(stepsCenter >= firstStep.y);
+
+  // The root (whose only child is the tall steps block) is clamped too.
+  const root = byId.get(0)!;
+  const rootCenter = root.y + root.h / 2;
+  assert.ok(rootCenter <= 480 + 0.01, `root centre was ${rootCenter}`);
+  assert.ok(root.y >= 0);
+});
+
+test('edges anchor to the row of their child; pagers anchor at -1', () => {
+  const idx = buildJsonIndex('{"obj":{"a":1,"sub":{"x":1},"b":2}}');
+  const objId = idx.children(0)[0];
+  const tree = buildDisplayTree(idx, stateWith([0, objId]));
+  const layout = layoutDisplayTree(tree);
+
+  const rootEdge = layout.edges.find((e) => e.fromId === 0)!;
+  assert.equal(rootEdge.fromRowIndex, 0); // obj is root's only row
+
+  const objNode = tree.children[0];
+  const subRowIndex = objNode.rows.findIndex((r) => r.key === 'sub');
+  assert.equal(subRowIndex, 1);
+  const subEdge = layout.edges.find((e) => e.fromId === objId)!;
+  assert.equal(subEdge.fromRowIndex, subRowIndex);
+  assert.equal(subEdge.toId, objNode.children[0].id);
+});
+
+test('chunked array: pager edge uses fromRowIndex -1', () => {
+  const steps = Array.from({ length: 120 }, () => ({ a: 1 }));
+  const idx = buildJsonIndex(JSON.stringify({ steps }));
+  const stepsId = idx.children(0)[0];
+  const tree = buildDisplayTree(idx, stateWith([0, stepsId]));
+  const layout = layoutDisplayTree(tree);
+  const pagerEdge = layout.edges.find((e) => e.toId < 0);
+  assert.ok(pagerEdge);
+  assert.equal(pagerEdge.fromRowIndex, -1);
+  assert.equal(pagerEdge.fromId, stepsId);
 });
