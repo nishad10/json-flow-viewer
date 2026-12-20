@@ -54,10 +54,11 @@ function fitView() {
   if (!graphWidth || !graphHeight || !w || !h) {
     return;
   }
-  zoom = Math.min(1, w / graphWidth, h / graphHeight);
+  const PAD = 40;
+  zoom = Math.min(1, (w - PAD * 2) / graphWidth, (h - PAD * 2) / graphHeight);
   zoom = Math.max(zoom, 0.02);
-  camX = 12;
-  camY = Math.max(12, (h - graphHeight * zoom) / 2);
+  camX = (w - graphWidth * zoom) / 2;
+  camY = (h - graphHeight * zoom) / 2;
 }
 
 function updateStatus() {
@@ -249,6 +250,22 @@ canvas.addEventListener('wheel', (ev) => {
   camY = my - wy * zoom;
   draw();
 }, { passive: false });
+
+canvas.addEventListener('dblclick', (ev) => {
+  // Double-click on empty canvas space refits the whole graph — an escape
+  // hatch after getting lost in a big file. On a node, the click-toggle
+  // gesture owns the interaction, so do nothing.
+  const rect = canvas.getBoundingClientRect();
+  const wx = (ev.clientX - rect.left - camX) / zoom;
+  const wy = (ev.clientY - rect.top - camY) / zoom;
+  for (const n of nodes) {
+    if (wx >= n.x && wx <= n.x + NODE_W && wy >= n.y && wy <= n.y + NODE_H) {
+      return;
+    }
+  }
+  fitView();
+  draw();
+});
 
 // ---- Host protocol --------------------------------------------------------
 

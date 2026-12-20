@@ -12,11 +12,29 @@
     "commands": [
       {
         "command": "jsonFlowViewer.open",
-        "title": "JSON Flow: Open as Flowchart"
+        "title": "JSON Flow: Open as Flowchart",
+        "icon": {
+          "light": "media/flow-light.svg",
+          "dark": "media/flow-dark.svg"
+        }
       }
     ],
     "menus": {
       "editor/title": [
+        {
+          "command": "jsonFlowViewer.open",
+          "group": "navigation",
+          "when": "resourceExtname == .json || resourceExtname == .jsonl"
+        }
+      ],
+      "editor/title/context": [
+        {
+          "command": "jsonFlowViewer.open",
+          "group": "navigation",
+          "when": "resourceExtname == .json || resourceExtname == .jsonl"
+        }
+      ],
+      "editor/context": [
         {
           "command": "jsonFlowViewer.open",
           "group": "navigation",
@@ -61,7 +79,7 @@
     "vscode:prepublish": "npm run compile",
     "watch": "tsc -watch -p ./"
   },
-  "version": "0.1.0",
+  "version": "0.1.1",
   "repository": {
     "type": "git",
     "url": "https://github.com/nishad10/json-flow-viewer"
