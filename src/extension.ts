@@ -139,10 +139,7 @@ function parsePredicate(raw: unknown): Predicate | null {
     return null;
   }
   const r = raw as Record<string, unknown>;
-  if (
-    typeof r.op !== 'string' ||
-    !(PREDICATE_OPS as readonly string[]).includes(r.op)
-  ) {
+  if (typeof r.op !== 'string' || !(PREDICATE_OPS as readonly string[]).includes(r.op)) {
     return null;
   }
   if (r.field !== null && typeof r.field !== 'string') {
@@ -190,20 +187,11 @@ class FlowSession {
     this.errorCount = countErrors(this.index);
 
     const cfg = vscode.workspace.getConfiguration('jsonFlowViewer');
-    this.state.chunkSize = Math.max(
-      5,
-      cfg.get<number>('chunkSize', 50) || 50,
-    );
+    this.state.chunkSize = Math.max(5, cfg.get<number>('chunkSize', 50) || 50);
     this.state.rowCap = Math.max(2, cfg.get<number>('rowCap', 10) || 10);
     this.state.orderMode =
-      cfg.get<string>('defaultOrder', 'source') === 'small-first'
-        ? 'small-first'
-        : 'source';
-    this.state.expanded = initialExpanded(
-      this.index,
-      0,
-      this.state.chunkSize,
-    );
+      cfg.get<string>('defaultOrder', 'source') === 'small-first' ? 'small-first' : 'source';
+    this.state.expanded = initialExpanded(this.index, 0, this.state.chunkSize);
     this.restore();
   }
 
@@ -212,9 +200,7 @@ class FlowSession {
   }
 
   private restore(): void {
-    const saved = deserializeState(
-      this.context.workspaceState.get(this.storageKey),
-    );
+    const saved = deserializeState(this.context.workspaceState.get(this.storageKey));
     if (!saved || saved.fileSize !== this.fileSize) {
       return;
     }
@@ -223,29 +209,20 @@ class FlowSession {
       saved.expanded.filter((id) => valid(id) && this.index.hasChildren(id)),
     );
     if (this.state.expanded.size === 0) {
-      this.state.expanded = initialExpanded(
-        this.index,
-        0,
-        this.state.chunkSize,
-      );
+      this.state.expanded = initialExpanded(this.index, 0, this.state.chunkSize);
     }
     this.state.rowsExpanded = new Set(saved.rowsExpanded.filter(valid));
-    this.state.chunkShown = new Map(
-      saved.chunkShown.filter(([id]) => valid(id)),
-    );
+    this.state.chunkShown = new Map(saved.chunkShown.filter(([id]) => valid(id)));
     this.state.heatOpen = new Set(saved.heatOpen.filter(valid));
     this.state.orderMode = saved.orderMode;
-    this.state.focusRoot =
-      saved.focusRoot >= 0 && valid(saved.focusRoot) ? saved.focusRoot : -1;
+    this.state.focusRoot = saved.focusRoot >= 0 && valid(saved.focusRoot) ? saved.focusRoot : -1;
     if (this.state.focusRoot >= 0) {
       this.state.expanded.add(this.state.focusRoot);
     }
     this.bookmarks = saved.bookmarks.filter((b) => valid(b.id));
     this.camera = saved.camera;
     this.selectedId =
-      saved.selectedId !== null && valid(saved.selectedId)
-        ? saved.selectedId
-        : null;
+      saved.selectedId !== null && valid(saved.selectedId) ? saved.selectedId : null;
     this.restorePending = true;
   }
 
@@ -317,8 +294,7 @@ class FlowSession {
       filterInfo = {
         arrayId,
         label: predicateLabel(this.state.filter),
-        matched: filterArrayChildren(this.index, arrayId, this.state.filter)
-          .length,
+        matched: filterArrayChildren(this.index, arrayId, this.state.filter).length,
         total: this.index.childCount[arrayId],
       };
     }
@@ -349,16 +325,11 @@ class FlowSession {
 
   private toMessage(n: DisplayNode): GraphNodeMessage {
     const type =
-      n.kind === 'pager'
-        ? 'pager'
-        : n.kind === 'heatmap'
-          ? 'heatmap'
-          : this.index.type[n.indexId];
+      n.kind === 'pager' ? 'pager' : n.kind === 'heatmap' ? 'heatmap' : this.index.type[n.indexId];
     return {
       id: n.id,
       parentId: n.parentId,
-      name:
-        n.indexId >= 0 ? (this.index.key[n.indexId] ?? '(root)') : n.header,
+      name: n.indexId >= 0 ? (this.index.key[n.indexId] ?? '(root)') : n.header,
       x: n.x,
       y: n.y,
       w: n.w,
@@ -486,10 +457,7 @@ class FlowSession {
     let cur = id;
     for (;;) {
       const t = this.index.type[cur];
-      if (
-        (t === 'object' || t === 'array') &&
-        (this.index.childCount[cur] > 0 || cur === 0)
-      ) {
+      if ((t === 'object' || t === 'array') && (this.index.childCount[cur] > 0 || cur === 0)) {
         return cur;
       }
       const parent = this.index.parentId[cur];
@@ -625,10 +593,7 @@ class FlowSession {
         } catch {
           text = slice;
         }
-      } else if (
-        this.index.type[id] === 'object' ||
-        this.index.type[id] === 'array'
-      ) {
+      } else if (this.index.type[id] === 'object' || this.index.type[id] === 'array') {
         text = this.prettySlice(id);
       } else {
         text = slice;
@@ -776,9 +741,7 @@ class FlowSession {
         st.expanded = initialExpanded(this.index, 0, st.chunkSize);
       }
       st.rowsExpanded = new Set([...st.rowsExpanded].filter(valid));
-      st.chunkShown = new Map(
-        [...st.chunkShown.entries()].filter(([id]) => valid(id)),
-      );
+      st.chunkShown = new Map([...st.chunkShown.entries()].filter(([id]) => valid(id)));
       st.heatOpen = new Set([...st.heatOpen].filter(valid));
       if (st.focusRoot >= 0 && !valid(st.focusRoot)) {
         st.focusRoot = -1;
@@ -813,18 +776,13 @@ class FlowSession {
     if (!target) {
       return;
     }
-    await fs.writeFile(
-      target.fsPath,
-      Buffer.from(dataUrl.slice(comma + 1), 'base64'),
-    );
+    await fs.writeFile(target.fsPath, Buffer.from(dataUrl.slice(comma + 1), 'base64'));
     this.postNote(`Saved ${path.basename(target.fsPath)}`);
   }
 }
 
 function getHtml(webview: vscode.Webview, extensionUri: vscode.Uri): string {
-  const scriptUri = webview.asWebviewUri(
-    vscode.Uri.joinPath(extensionUri, 'media', 'main.js'),
-  );
+  const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'media', 'main.js'));
   const nonce = Math.random().toString(36).slice(2, 18);
   return `<!DOCTYPE html>
 <html lang="en">
@@ -1060,9 +1018,7 @@ async function openFlowchart(
 ): Promise<FlowSession | undefined> {
   const uri = target ?? vscode.window.activeTextEditor?.document.uri;
   if (!uri || uri.scheme !== 'file') {
-    void vscode.window.showErrorMessage(
-      'JSON Flow: open a .json or .jsonl file first.',
-    );
+    void vscode.window.showErrorMessage('JSON Flow: open a .json or .jsonl file first.');
     return undefined;
   }
 
@@ -1305,14 +1261,8 @@ function getDiffHtml(
           d.aId >= 0
             ? ` class="row click" data-aid="${d.aId}" title="Show in ${escapeHtml(nameA)}"`
             : ' class="row"';
-        const a =
-          d.aPreview === null
-            ? '<span class="missing">—</span>'
-            : escapeHtml(d.aPreview);
-        const b =
-          d.bPreview === null
-            ? '<span class="missing">—</span>'
-            : escapeHtml(d.bPreview);
+        const a = d.aPreview === null ? '<span class="missing">—</span>' : escapeHtml(d.aPreview);
+        const b = d.bPreview === null ? '<span class="missing">—</span>' : escapeHtml(d.bPreview);
         return `<div${click}><span class="path">${escapeHtml(d.path || '(root)')}</span><span class="vals"><span class="va">${a}</span><span class="arrow">→</span><span class="vb">${b}</span></span></div>`;
       })
       .join('\n');
@@ -1388,9 +1338,7 @@ async function compareFiles(
 ): Promise<void> {
   const uri = target ?? vscode.window.activeTextEditor?.document.uri;
   if (!uri || uri.scheme !== 'file') {
-    void vscode.window.showErrorMessage(
-      'JSON Flow: open a .json or .jsonl file first.',
-    );
+    void vscode.window.showErrorMessage('JSON Flow: open a .json or .jsonl file first.');
     return;
   }
   const picked = await vscode.window.showOpenDialog({
@@ -1458,9 +1406,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('jsonFlowViewer.revealFromEditor', () =>
       revealFromEditor(context, panels),
     ),
-    vscode.commands.registerCommand(
-      'jsonFlowViewer.compare',
-      (uri?: vscode.Uri) => compareFiles(context, panels, uri),
+    vscode.commands.registerCommand('jsonFlowViewer.compare', (uri?: vscode.Uri) =>
+      compareFiles(context, panels, uri),
     ),
   );
 }

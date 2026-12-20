@@ -106,12 +106,19 @@
       }
     }
   },
-  "description": "Fast, scalable JSON / JSONL flowchart viewer \u2014 indexes and navigates million-node log files, renders the expanded region on Canvas.",
+  "description": "Fast, scalable JSON / JSONL flowchart viewer — indexes and navigates million-node log files, renders the expanded region on Canvas.",
   "devDependencies": {
+    "@types/mocha": "^10.0.10",
     "@types/node": "^20.14.0",
     "@types/vscode": "^1.85.0",
+    "@vscode/test-electron": "^2.5.2",
     "@vscode/vsce": "^3.2.0",
-    "typescript": "^5.5.4"
+    "eslint": "^9.39.5",
+    "mocha": "^11.8.0",
+    "ovsx": "^0.10.12",
+    "prettier": "^3.10.3",
+    "typescript": "^5.5.4",
+    "typescript-eslint": "^8.76.0"
   },
   "displayName": "JSON Flow Viewer",
   "engines": {
@@ -130,12 +137,17 @@
   "publisher": "nishad10",
   "scripts": {
     "compile": "tsc -p ./",
+    "lint": "eslint .",
+    "format": "prettier --write \"src/**/*.ts\" \"scripts/*.js\" \"media/*.js\" \"eslint.config.mjs\" \".prettierrc.json\"",
+    "format:check": "prettier --check \"src/**/*.ts\" \"scripts/*.js\" \"media/*.js\" \"eslint.config.mjs\" \".prettierrc.json\"",
     "package": "vsce package",
     "test": "npm run compile && node --test \"out/test/*.test.js\"",
     "bench": "npm run compile && node scripts/bench.js",
     "stress": "npm run compile && node scripts/stress.js",
     "vscode:prepublish": "npm run compile",
-    "watch": "tsc -watch -p ./"
+    "watch": "tsc -watch -p ./",
+    "test:e2e": "npm run compile && node ./out/test-e2e/runTest.js",
+    "check": "npm run lint && npm run format:check && npm run compile && npm test"
   },
   "version": "0.3.0",
   "repository": {

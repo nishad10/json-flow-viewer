@@ -1,12 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildJsonIndex } from '../indexer';
-import {
-  buildDisplayTree,
-  createViewState,
-  DisplayNode,
-  ViewState,
-} from '../model';
+import { buildDisplayTree, createViewState, DisplayNode, ViewState } from '../model';
 import { layoutDisplayTree, SIBLING_GAP } from '../layout';
 
 function stateWith(expanded: number[], extra?: Partial<ViewState>): ViewState {
@@ -26,9 +21,7 @@ function expandAll(idx: ReturnType<typeof buildJsonIndex>): Set<number> {
 }
 
 function rectsOverlap(a: DisplayNode, b: DisplayNode): boolean {
-  return (
-    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
-  );
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
 test('no two laid-out cards overlap on a fully expanded tree', () => {
@@ -66,9 +59,7 @@ test('x increases with display depth; same-depth cards share a column x', () => 
 });
 
 test('variable card heights: a tall sibling pushes the next sibling down by its full height + gap', () => {
-  const idx = buildJsonIndex(
-    '{"tall":{"a":1,"b":2,"c":3,"d":4,"e":5},"small":{"x":1}}',
-  );
+  const idx = buildJsonIndex('{"tall":{"a":1,"b":2,"c":3,"d":4,"e":5},"small":{"x":1}}');
   const tree = buildDisplayTree(idx, stateWith([0]));
   const layout = layoutDisplayTree(tree);
   const byId = new Map(layout.nodes.map((n) => [n.id, n]));

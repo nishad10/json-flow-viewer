@@ -141,17 +141,10 @@ test('predicate: string equality, contains, exists and missing', () => {
   assert.deepEqual(filterArrayChildren(idx, rowsId, eq), [items[1]]);
 
   const contains: Predicate = { field: 'tag', op: 'contains', value: 'RED' };
-  assert.deepEqual(filterArrayChildren(idx, rowsId, contains), [
-    items[0],
-    items[3],
-  ]);
+  assert.deepEqual(filterArrayChildren(idx, rowsId, contains), [items[0], items[3]]);
 
   const exists: Predicate = { field: 'tag', op: 'exists', value: '' };
-  assert.deepEqual(filterArrayChildren(idx, rowsId, exists), [
-    items[0],
-    items[1],
-    items[3],
-  ]);
+  assert.deepEqual(filterArrayChildren(idx, rowsId, exists), [items[0], items[1], items[3]]);
 
   const missing: Predicate = { field: 'tag', op: 'missing', value: '' };
   assert.deepEqual(filterArrayChildren(idx, rowsId, missing), [items[2]]);
@@ -211,11 +204,7 @@ test('model: an active filter narrows rows and child cards of the target array',
   const rowsNode = tree.children[0];
   assert.equal(rowsNode.totalRows, 1);
   assert.equal(rowsNode.children.length, 1);
-  assert.equal(
-    idx.key[rowsNode.children[0].indexId],
-    '1',
-    'only the matching item card remains',
-  );
+  assert.equal(idx.key[rowsNode.children[0].indexId], '1', 'only the matching item card remains');
 
   // Clearing restores the full set.
   filtered.filter = null;
@@ -227,12 +216,7 @@ test('model: an active filter narrows rows and child cards of the target array',
 test('model: shape warnings are computed on the full set, ignoring the filter', () => {
   const idx = buildJsonIndex(
     JSON.stringify({
-      rows: [
-        { a: 1, b: 2 },
-        { a: 1, b: 2 },
-        { a: 1, b: 2 },
-        { a: 1 },
-      ],
+      rows: [{ a: 1, b: 2 }, { a: 1, b: 2 }, { a: 1, b: 2 }, { a: 1 }],
     }),
   );
   const rowsId = childByKey(idx, 0, 'rows');
@@ -269,9 +253,7 @@ test('diff: value, only-a, only-b and type changes with exact counts', () => {
   const a = buildJsonIndex(
     JSON.stringify({ keep: 1, changed: 'x', gone: [1, 2], shape: { n: 1 } }),
   );
-  const b = buildJsonIndex(
-    JSON.stringify({ keep: 1, changed: 'y', shape: 'flat', added: true }),
-  );
+  const b = buildJsonIndex(JSON.stringify({ keep: 1, changed: 'y', shape: 'flat', added: true }));
   const res = diffIndexes(a, b);
   assert.equal(res.onlyA, 1);
   assert.equal(res.onlyB, 1);

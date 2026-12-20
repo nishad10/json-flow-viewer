@@ -43,9 +43,7 @@ function rowIndexFor(parent: DisplayNode, child: DisplayNode): number {
   if (child.kind === 'pager') {
     return -1;
   }
-  const i = parent.rows.findIndex(
-    (r) => r.kind === 'container' && r.childId === child.indexId,
-  );
+  const i = parent.rows.findIndex((r) => r.kind === 'container' && r.childId === child.indexId);
   if (i >= 0) {
     return i;
   }
@@ -112,9 +110,7 @@ export function layoutDisplayTree(root: DisplayNode): DisplayLayoutResult {
   // Assign y top-down: children stack from the block top; the parent card
   // centres on the children span, clamped for very tall spans.
   const edges: DisplayLayoutEdge[] = [];
-  const assign: Array<{ node: DisplayNode; blockTop: number }> = [
-    { node: root, blockTop: 0 },
-  ];
+  const assign: Array<{ node: DisplayNode; blockTop: number }> = [{ node: root, blockTop: 0 }];
   while (assign.length > 0) {
     const { node: n, blockTop } = assign.pop()!;
     const bh = blockH.get(n.id)!;

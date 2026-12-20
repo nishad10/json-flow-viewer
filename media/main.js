@@ -180,8 +180,24 @@ function refreshPalette() {
       error: '#e51400',
     },
     value: light
-      ? { string: '#a31515', number: '#098658', bool: '#0451a5', null: '#767676', error: '#cd3131', object: '#0e7a5f', array: '#8a6d00' }
-      : { string: '#ce9178', number: '#b5cea8', bool: '#569cd6', null: '#9d9d9d', error: '#f44747', object: '#4ec9b0', array: '#dcdcaa' },
+      ? {
+          string: '#a31515',
+          number: '#098658',
+          bool: '#0451a5',
+          null: '#767676',
+          error: '#cd3131',
+          object: '#0e7a5f',
+          array: '#8a6d00',
+        }
+      : {
+          string: '#ce9178',
+          number: '#b5cea8',
+          bool: '#569cd6',
+          null: '#9d9d9d',
+          error: '#f44747',
+          object: '#4ec9b0',
+          array: '#dcdcaa',
+        },
     heatBase: light ? '14, 122, 95' : '78, 201, 176',
     heatZero: light ? '#dcdcdc' : '#3a3d41',
   };
@@ -199,9 +215,7 @@ function valueColor(type) {
 }
 
 function heatCellColor(v) {
-  return v === 0
-    ? palette.heatZero
-    : `hsl(${(v * 47) % 360}, 65%, ${palette.light ? 55 : 45}%)`;
+  return v === 0 ? palette.heatZero : `hsl(${(v * 47) % 360}, 65%, ${palette.light ? 55 : 45}%)`;
 }
 
 // VS Code theme switches change the body class + CSS vars live.
@@ -278,7 +292,8 @@ function showNote(text) {
 }
 
 function updateStatus() {
-  const sel = selectedId !== null && selectedId !== undefined ? nodeById.get(selectedId) : undefined;
+  const sel =
+    selectedId !== null && selectedId !== undefined ? nodeById.get(selectedId) : undefined;
   let s = '';
   if (noteText) {
     s += `${noteText} — `;
@@ -331,9 +346,7 @@ function clearSelection() {
 }
 
 function selectedNode() {
-  return selectedId !== null && selectedId !== undefined
-    ? nodeById.get(selectedId)
-    : undefined;
+  return selectedId !== null && selectedId !== undefined ? nodeById.get(selectedId) : undefined;
 }
 
 /** Arrays with >= 3 children get a profile, fetched once per selection. */
@@ -440,7 +453,8 @@ function isCategorical(values) {
 }
 
 function updateLegend() {
-  const sel = selectedId !== null && selectedId !== undefined ? nodeById.get(selectedId) : undefined;
+  const sel =
+    selectedId !== null && selectedId !== undefined ? nodeById.get(selectedId) : undefined;
   legendEl.innerHTML = '';
   if (!sel || sel.type !== 'heatmap' || !sel.heat) {
     legendEl.classList.add('hidden');
@@ -549,9 +563,7 @@ function edgeGeom(e) {
   }
   const x1 = a.x + a.w;
   const y1 =
-    e.fromRowIndex >= 0
-      ? a.y + HEADER_H + e.fromRowIndex * ROW_H + ROW_H / 2
-      : a.y + a.h - 10;
+    e.fromRowIndex >= 0 ? a.y + HEADER_H + e.fromRowIndex * ROW_H + ROW_H / 2 : a.y + a.h - 10;
   return { x1, y1, x2: b.x, y2: b.y + b.h / 2 };
 }
 
@@ -629,7 +641,11 @@ function drawRows(n) {
       // value row
       if (row.key === null || row.key === undefined) {
         ctx.fillStyle = valueColor(row.valueType);
-        ctx.fillText(truncateToWidth(row.value !== undefined ? row.value : row.text, avail), rx, cy);
+        ctx.fillText(
+          truncateToWidth(row.value !== undefined ? row.value : row.text, avail),
+          rx,
+          cy,
+        );
       } else if (ctx.measureText(row.text).width <= avail) {
         const keyText = `${row.key}: `;
         ctx.fillStyle = palette.fg;
@@ -678,12 +694,7 @@ function drawHeat(n) {
         const t = max > min ? (v - min) / (max - min) : 0.5;
         ctx.fillStyle = `rgba(${palette.heatBase}, ${(0.12 + 0.88 * t).toFixed(3)})`;
       }
-      ctx.fillRect(
-        gx + c * cw + 0.5,
-        gy + r * ch + 0.5,
-        Math.max(1, cw - 1),
-        Math.max(1, ch - 1),
-      );
+      ctx.fillRect(gx + c * cw + 0.5, gy + r * ch + 0.5, Math.max(1, cw - 1), Math.max(1, ch - 1));
     }
   }
   // Cell values only when they are actually legible.
@@ -1041,29 +1052,32 @@ canvas.addEventListener('mousemove', (ev) => {
   }
   const v = n.heat.values[r * n.heat.cols + c];
   const name = n.name || n.header;
-  tooltipEl.textContent =
-    n.heat.rows > 1 ? `${name}[${r}][${c}] = ${v}` : `${name}[${c}] = ${v}`;
+  tooltipEl.textContent = n.heat.rows > 1 ? `${name}[${r}][${c}] = ${v}` : `${name}[${c}] = ${v}`;
   tooltipEl.style.left = `${sx + 14}px`;
   tooltipEl.style.top = `${sy + 14}px`;
   tooltipEl.classList.remove('hidden');
 });
 canvas.addEventListener('mouseleave', () => tooltipEl.classList.add('hidden'));
 
-canvas.addEventListener('wheel', (ev) => {
-  ev.preventDefault();
-  const rect = canvas.getBoundingClientRect();
-  const mx = ev.clientX - rect.left;
-  const my = ev.clientY - rect.top;
-  const wx = (mx - camX) / zoom;
-  const wy = (my - camY) / zoom;
-  const factor = ev.deltaY < 0 ? 1.12 : 1 / 1.12;
-  zoom = Math.min(3, Math.max(0.02, zoom * factor));
-  camX = mx - wx * zoom;
-  camY = my - wy * zoom;
-  tooltipEl.classList.add('hidden');
-  postCamera();
-  draw();
-}, { passive: false });
+canvas.addEventListener(
+  'wheel',
+  (ev) => {
+    ev.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const mx = ev.clientX - rect.left;
+    const my = ev.clientY - rect.top;
+    const wx = (mx - camX) / zoom;
+    const wy = (my - camY) / zoom;
+    const factor = ev.deltaY < 0 ? 1.12 : 1 / 1.12;
+    zoom = Math.min(3, Math.max(0.02, zoom * factor));
+    camX = mx - wx * zoom;
+    camY = my - wy * zoom;
+    tooltipEl.classList.add('hidden');
+    postCamera();
+    draw();
+  },
+  { passive: false },
+);
 
 canvas.addEventListener('dblclick', (ev) => {
   // Double-click on empty canvas space refits the whole graph. On a card,
@@ -1118,10 +1132,22 @@ canvas.addEventListener('contextmenu', (ev) => {
   }
   selectNode(n.id);
   const items = [
-    { label: 'Reveal in Editor', action: () => vscode.postMessage({ type: 'revealInEditor', id: n.id }) },
-    { label: 'Copy JSONPath', action: () => vscode.postMessage({ type: 'copy', what: 'path', id: n.id }) },
-    { label: 'Copy Value', action: () => vscode.postMessage({ type: 'copy', what: 'value', id: n.id }) },
-    { label: 'Copy Subtree JSON', action: () => vscode.postMessage({ type: 'copy', what: 'subtree', id: n.id }) },
+    {
+      label: 'Reveal in Editor',
+      action: () => vscode.postMessage({ type: 'revealInEditor', id: n.id }),
+    },
+    {
+      label: 'Copy JSONPath',
+      action: () => vscode.postMessage({ type: 'copy', what: 'path', id: n.id }),
+    },
+    {
+      label: 'Copy Value',
+      action: () => vscode.postMessage({ type: 'copy', what: 'value', id: n.id }),
+    },
+    {
+      label: 'Copy Subtree JSON',
+      action: () => vscode.postMessage({ type: 'copy', what: 'subtree', id: n.id }),
+    },
     {
       label: bookmarkIds.has(n.id) ? 'Remove Bookmark' : 'Bookmark',
       action: () => vscode.postMessage({ type: 'bookmark', id: n.id }),
@@ -1297,9 +1323,7 @@ function fmtNum(v) {
     return String(v);
   }
   const rounded = Math.round(v * 100) / 100;
-  return Number.isInteger(rounded)
-    ? rounded.toLocaleString()
-    : String(rounded);
+  return Number.isInteger(rounded) ? rounded.toLocaleString() : String(rounded);
 }
 
 function statDetail(stat) {
@@ -1389,8 +1413,7 @@ function populateFilterFields() {
   }
   const previous = filterField.value;
   filterField.innerHTML = '';
-  const fields =
-    p.keys && p.keys.length > 0 ? p.keys.map((k) => k.key) : ['(value)'];
+  const fields = p.keys && p.keys.length > 0 ? p.keys.map((k) => k.key) : ['(value)'];
   for (const f of fields) {
     const opt = document.createElement('option');
     opt.value = f;
@@ -1485,8 +1508,7 @@ btnFilterChipX.addEventListener('click', () => {
 
 function renderFilterChip() {
   if (activeFilterInfo) {
-    filterChipLabel.textContent =
-      `Filtered: ${activeFilterInfo.label} — ${activeFilterInfo.matched.toLocaleString()} of ${activeFilterInfo.total.toLocaleString()}`;
+    filterChipLabel.textContent = `Filtered: ${activeFilterInfo.label} — ${activeFilterInfo.matched.toLocaleString()} of ${activeFilterInfo.total.toLocaleString()}`;
     filterChip.classList.remove('hidden');
   } else {
     filterChip.classList.add('hidden');
@@ -1499,10 +1521,7 @@ function walkStepTo(ordinal) {
   if (!walk || walk.childIds.length === 0) {
     return;
   }
-  walk.ordinal = Math.min(
-    Math.max(0, ordinal),
-    walk.childIds.length - 1,
-  );
+  walk.ordinal = Math.min(Math.max(0, ordinal), walk.childIds.length - 1);
   walkPos.textContent =
     `item ${walk.ordinal + 1} / ${walk.total.toLocaleString()}` +
     (walk.truncated ? ` (first ${walk.childIds.length.toLocaleString()})` : '');
@@ -1624,7 +1643,9 @@ btnPng.addEventListener('click', () => {
   out.width = w * 2;
   out.height = h * 2;
   const octx = out.getContext('2d');
-  const bg = getComputedStyle(document.body).getPropertyValue('--vscode-editor-background').trim() || '#1e1e1e';
+  const bg =
+    getComputedStyle(document.body).getPropertyValue('--vscode-editor-background').trim() ||
+    '#1e1e1e';
   octx.fillStyle = bg;
   octx.fillRect(0, 0, out.width, out.height);
   octx.drawImage(canvas, 0, 0, out.width, out.height);
@@ -1708,7 +1729,8 @@ window.addEventListener('mouseup', () => {
 // ---- Keyboard -----------------------------------------------------------------
 
 function moveSelection(dir) {
-  const cur = selectedId !== null && selectedId !== undefined ? nodeById.get(selectedId) : undefined;
+  const cur =
+    selectedId !== null && selectedId !== undefined ? nodeById.get(selectedId) : undefined;
   if (!cur) {
     const root = nodes.find((n) => n.parentId === -1) || nodes[0];
     if (root) {
@@ -1757,7 +1779,8 @@ canvas.addEventListener('keydown', (ev) => {
     moveSelection('up');
   } else if (k === 'Enter' || k === ' ') {
     ev.preventDefault();
-    const cur = selectedId !== null && selectedId !== undefined ? nodeById.get(selectedId) : undefined;
+    const cur =
+      selectedId !== null && selectedId !== undefined ? nodeById.get(selectedId) : undefined;
     if (cur) {
       focusedId = null;
       toggleNode(cur);
@@ -1905,7 +1928,9 @@ window.addEventListener('message', (ev) => {
   tbFile.textContent = fileName;
   tbCounts.textContent =
     `${totalNodes.toLocaleString()} nodes · ${nodes.length.toLocaleString()} cards` +
-    (errorCount > 0 ? ` · ${errorCount.toLocaleString()} bad line${errorCount === 1 ? '' : 's'}` : '');
+    (errorCount > 0
+      ? ` · ${errorCount.toLocaleString()} bad line${errorCount === 1 ? '' : 's'}`
+      : '');
   btnOrder.textContent = `Order: ${orderMode === 'source' ? 'Source' : 'Small first'}`;
   gotolineEl.classList.toggle('hidden', !isJsonl);
   if (msg.focusPath) {

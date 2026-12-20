@@ -11,14 +11,7 @@
  * smaller id than any of its children, which the JSONL merger relies on.
  */
 
-export type NodeType =
-  | 'object'
-  | 'array'
-  | 'string'
-  | 'number'
-  | 'bool'
-  | 'null'
-  | 'error';
+export type NodeType = 'object' | 'array' | 'string' | 'number' | 'bool' | 'null' | 'error';
 
 const PREVIEW_MAX = 80;
 
@@ -179,14 +172,38 @@ class Scanner {
       }
       const esc = t.charCodeAt(p + 1);
       switch (esc) {
-        case 0x22: out += '"'; p += 2; break;
-        case 0x5c: out += '\\'; p += 2; break;
-        case 0x2f: out += '/'; p += 2; break;
-        case 0x62: out += '\b'; p += 2; break;
-        case 0x66: out += '\f'; p += 2; break;
-        case 0x6e: out += '\n'; p += 2; break;
-        case 0x72: out += '\r'; p += 2; break;
-        case 0x74: out += '\t'; p += 2; break;
+        case 0x22:
+          out += '"';
+          p += 2;
+          break;
+        case 0x5c:
+          out += '\\';
+          p += 2;
+          break;
+        case 0x2f:
+          out += '/';
+          p += 2;
+          break;
+        case 0x62:
+          out += '\b';
+          p += 2;
+          break;
+        case 0x66:
+          out += '\f';
+          p += 2;
+          break;
+        case 0x6e:
+          out += '\n';
+          p += 2;
+          break;
+        case 0x72:
+          out += '\r';
+          p += 2;
+          break;
+        case 0x74:
+          out += '\t';
+          p += 2;
+          break;
         case 0x75: {
           const hex = t.slice(p + 2, p + 6);
           const code = parseInt(hex, 16);
@@ -210,8 +227,13 @@ class Scanner {
     while (p < this.len) {
       const c = t.charCodeAt(p);
       if (
-        c === 0x2c || c === 0x5d || c === 0x7d || // , ] }
-        c === 0x20 || c === 0x09 || c === 0x0a || c === 0x0d
+        c === 0x2c ||
+        c === 0x5d ||
+        c === 0x7d || // , ] }
+        c === 0x20 ||
+        c === 0x09 ||
+        c === 0x0a ||
+        c === 0x0d
       ) {
         break;
       }

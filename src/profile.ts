@@ -131,12 +131,8 @@ function summarizeValues(
   }
   const ids = byType.get(dominant)!;
   if (dominant === 'number') {
-    const nums = ids
-      .map((id) => Number(index.valuePreview[id]))
-      .filter((v) => Number.isFinite(v));
-    return nums.length > 0
-      ? { kind: 'number', numeric: numericStats(nums) }
-      : { kind: 'mixed' };
+    const nums = ids.map((id) => Number(index.valuePreview[id])).filter((v) => Number.isFinite(v));
+    return nums.length > 0 ? { kind: 'number', numeric: numericStats(nums) } : { kind: 'mixed' };
   }
   if (dominant === 'string') {
     return {
@@ -227,9 +223,7 @@ export function computeArrayProfile(
         key,
         present: valueIds.length,
         presencePct:
-          objectIds.length > 0
-            ? Math.round((valueIds.length / objectIds.length) * 1000) / 10
-            : 0,
+          objectIds.length > 0 ? Math.round((valueIds.length / objectIds.length) * 1000) / 10 : 0,
         kind: summary.kind,
         numeric: summary.numeric,
         top: summary.top,
@@ -253,16 +247,7 @@ export function computeArrayProfile(
 // Predicate filtering
 // ---------------------------------------------------------------------------
 
-export type PredicateOp =
-  | '='
-  | '!='
-  | '>'
-  | '<'
-  | '>='
-  | '<='
-  | 'contains'
-  | 'exists'
-  | 'missing';
+export type PredicateOp = '=' | '!=' | '>' | '<' | '>=' | '<=' | 'contains' | 'exists' | 'missing';
 
 export const PREDICATE_OPS: readonly PredicateOp[] = [
   '=',
@@ -293,11 +278,7 @@ export function predicateLabel(pred: Predicate): string {
 }
 
 /** The child of `itemId` carrying `field`, or -1. Primitives have no fields. */
-export function fieldNodeId(
-  index: JsonIndex,
-  itemId: number,
-  field: string,
-): number {
+export function fieldNodeId(index: JsonIndex, itemId: number, field: string): number {
   if (index.type[itemId] !== 'object') {
     return -1;
   }
@@ -317,12 +298,7 @@ export function fieldNodeId(
 function comparePreview(preview: string, input: string): number {
   const a = Number(preview);
   const b = Number(input);
-  if (
-    preview.trim() !== '' &&
-    input.trim() !== '' &&
-    Number.isFinite(a) &&
-    Number.isFinite(b)
-  ) {
+  if (preview.trim() !== '' && input.trim() !== '' && Number.isFinite(a) && Number.isFinite(b)) {
     return a < b ? -1 : a > b ? 1 : 0;
   }
   return preview < input ? -1 : preview > input ? 1 : 0;
@@ -335,13 +311,8 @@ function comparePreview(preview: string, input: string): number {
  * values are matched against their (80-char) index preview, so `contains`
  * cannot see past a long string's preview.
  */
-export function matchesPredicate(
-  index: JsonIndex,
-  itemId: number,
-  pred: Predicate,
-): boolean {
-  const target =
-    pred.field === null ? itemId : fieldNodeId(index, itemId, pred.field);
+export function matchesPredicate(index: JsonIndex, itemId: number, pred: Predicate): boolean {
+  const target = pred.field === null ? itemId : fieldNodeId(index, itemId, pred.field);
   if (pred.op === 'exists') {
     return target >= 0;
   }
@@ -377,14 +348,8 @@ export function matchesPredicate(
 }
 
 /** Child ids of an array that satisfy the predicate, in document order. */
-export function filterArrayChildren(
-  index: JsonIndex,
-  arrayId: number,
-  pred: Predicate,
-): number[] {
-  return index
-    .children(arrayId)
-    .filter((kid) => matchesPredicate(index, kid, pred));
+export function filterArrayChildren(index: JsonIndex, arrayId: number, pred: Predicate): number[] {
+  return index.children(arrayId).filter((kid) => matchesPredicate(index, kid, pred));
 }
 
 // ---------------------------------------------------------------------------
@@ -407,10 +372,6 @@ export function clampWalkOrdinal(ordinal: number, count: number): number {
 }
 
 /** Move a walk ordinal by delta, clamped at both ends (no wrap). */
-export function stepWalkOrdinal(
-  ordinal: number,
-  delta: number,
-  count: number,
-): number {
+export function stepWalkOrdinal(ordinal: number, delta: number, count: number): number {
   return clampWalkOrdinal(ordinal + delta, count);
 }

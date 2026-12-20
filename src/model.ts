@@ -101,9 +101,7 @@ function countValues(values: number[]): [number, number][] {
   for (const v of values) {
     counts.set(v, (counts.get(v) ?? 0) + 1);
   }
-  return [...counts.entries()]
-    .sort((a, b) => b[1] - a[1] || a[0] - b[0])
-    .slice(0, 20);
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 20);
 }
 
 export type DisplayKind = 'card' | 'pager' | 'heatmap';
@@ -163,10 +161,7 @@ export function formatValue(index: JsonIndex, id: number): string {
 }
 
 /** Truncate "key: value" so the whole row text stays within ROW_TEXT_MAX. */
-function truncateRow(
-  key: string | null,
-  value: string,
-): { text: string; value: string } {
+function truncateRow(key: string | null, value: string): { text: string; value: string } {
   const prefix = key === null ? '' : `${key}: `;
   const full = prefix + value;
   if (full.length <= ROW_TEXT_MAX) {
@@ -182,9 +177,7 @@ function truncateRow(
 }
 
 function bracketSummary(index: JsonIndex, id: number): string {
-  return index.type[id] === 'object'
-    ? `{${index.childCount[id]}}`
-    : `[${index.childCount[id]}]`;
+  return index.type[id] === 'object' ? `{${index.childCount[id]}}` : `[${index.childCount[id]}]`;
 }
 
 function heatSummary(heat: HeatInfo): string {
@@ -212,11 +205,7 @@ export function detectHeatmap(index: JsonIndex, id: number): HeatInfo | null {
     return null;
   }
 
-  if (
-    kids.length >= 4 &&
-    kids.length <= 256 &&
-    kids.every((k) => index.type[k] === 'number')
-  ) {
+  if (kids.length >= 4 && kids.length <= 256 && kids.every((k) => index.type[k] === 'number')) {
     const values = kids.map((k) => Number(index.valuePreview[k]));
     if (values.some((v) => Number.isNaN(v))) {
       return null;
@@ -259,11 +248,7 @@ export function detectHeatmap(index: JsonIndex, id: number): HeatInfo | null {
  * 'small-first' = stable sort by TOTAL descendantCount ascending — the key
  * never changes when nodes are toggled, so the order is stable in a mode.
  */
-export function orderedChildren(
-  index: JsonIndex,
-  id: number,
-  mode: OrderMode,
-): number[] {
+export function orderedChildren(index: JsonIndex, id: number, mode: OrderMode): number[] {
   const kids = index.children(id);
   if (mode === 'small-first') {
     kids.sort((a, b) => index.descendantCount[a] - index.descendantCount[b]);
@@ -277,11 +262,7 @@ export function orderedChildren(
  * Shape warnings deliberately do NOT use this — they describe the full,
  * unfiltered set (see shapeInfoOf).
  */
-export function displayChildIds(
-  index: JsonIndex,
-  state: ViewState,
-  id: number,
-): number[] {
+export function displayChildIds(index: JsonIndex, state: ViewState, id: number): number[] {
   const kids = orderedChildren(index, id, state.orderMode);
   if (state.filter !== null && state.filterArrayId === id) {
     const matched = new Set(filterArrayChildren(index, id, state.filter));
@@ -295,11 +276,7 @@ export function displayChildIds(
  * filter applied when this array is the filter target) — the list walk
  * mode steps through.
  */
-export function walkChildIds(
-  index: JsonIndex,
-  state: ViewState,
-  arrayId: number,
-): number[] {
+export function walkChildIds(index: JsonIndex, state: ViewState, arrayId: number): number[] {
   return displayChildIds(index, state, arrayId).filter((kid) => {
     const t = index.type[kid];
     return (t === 'object' || t === 'array') && index.childCount[kid] > 0;
@@ -523,13 +500,10 @@ function buildRows(ctx: BuildCtx, id: number): DisplayRow[] {
           valueType: type,
         });
       } else {
-        const kidFiltered =
-          state.filter !== null && state.filterArrayId === kid;
+        const kidFiltered = state.filter !== null && state.filterArrayId === kid;
         const heat = kidFiltered ? null : heatOf(ctx, kid);
         const summary =
-          heat && !state.heatOpen.has(kid)
-            ? heatSummary(heat)
-            : bracketSummary(index, kid);
+          heat && !state.heatOpen.has(kid) ? heatSummary(heat) : bracketSummary(index, kid);
         rows.push({
           kind: 'container',
           childId: kid,
@@ -551,8 +525,7 @@ function buildRows(ctx: BuildCtx, id: number): DisplayRow[] {
         valueType: type,
         // valuePreview is capped at 80 chars + '…', so a trailing ellipsis
         // on a string means the full text is longer than what a row shows.
-        longString:
-          type === 'string' && preview.endsWith('…') ? true : undefined,
+        longString: type === 'string' && preview.endsWith('…') ? true : undefined,
         hint: timestampHint(key, type, index.valuePreview[kid]),
       });
     }
@@ -683,9 +656,7 @@ function makeCard(
     // Heatmap card: a grid instead of rows, and no child cards in this state.
     base.kind = 'heatmap';
     base.header =
-      index.key[id] === null
-        ? `(root) ${heatSummary(heat)}`
-        : `${name} ${heatSummary(heat)}`;
+      index.key[id] === null ? `(root) ${heatSummary(heat)}` : `${name} ${heatSummary(heat)}`;
     base.heat = heat;
     const size = heatSize(heat);
     base.w = size.w;
@@ -715,11 +686,7 @@ function containerChildIds(ctx: BuildCtx, id: number): number[] {
   });
 }
 
-function makePager(
-  ctx: BuildCtx,
-  parent: DisplayNode,
-  remaining: number,
-): DisplayNode {
+function makePager(ctx: BuildCtx, parent: DisplayNode, remaining: number): DisplayNode {
   return {
     id: ctx.nextPagerId--,
     kind: 'pager',
@@ -779,11 +746,7 @@ function makeChildren(ctx: BuildCtx, dn: DisplayNode): DisplayNode[] {
  * Build the full display tree for the current view state. Iterative DFS —
  * visible depth is user-driven and a deep chain must not blow the stack.
  */
-export function buildDisplayTree(
-  index: JsonIndex,
-  state: ViewState,
-  rootId = 0,
-): DisplayNode {
+export function buildDisplayTree(index: JsonIndex, state: ViewState, rootId = 0): DisplayNode {
   const ctx: BuildCtx = {
     index,
     state,

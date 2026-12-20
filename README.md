@@ -52,6 +52,14 @@ npm run bench     # synthetic 200k-node file: index + model/layout timings
 
 Then open this folder in VS Code and press **F5** (Extension Development Host). In the dev host, open any `.json` / `.jsonl` file and run **JSON Flow: Open as Flowchart** from the Explorer right-click menu or the editor title bar. Click a container card to expand/collapse it; drag to pan, scroll to zoom, `/` to search.
 
+## Development
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and the PR flow. The short version:
+
+- `npm run check` — lint + format check + typecheck + unit tests (the same gate CI runs on Linux/Windows/macOS × Node 20/22, plus an e2e smoke job)
+- `npm run test:e2e` — headless VS Code smoke test (activation + open a flowchart panel)
+- Releases are tag-driven (`vX.Y.Z`): the release workflow packages the VSIX, creates a GitHub Release from the CHANGELOG notes, and publishes to the VS Code Marketplace and Open VSX. The stress suite runs manually via its own workflow.
+
 ## Layout of the code
 
 - `src/indexer.ts` — index-don't-parse scanner: flat parallel-array node store with source offsets; `buildJsonlIndex` adds per-line subtrees under a synthetic root, bad lines become error leaves

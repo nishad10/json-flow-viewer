@@ -55,9 +55,7 @@ test('search: matches keys and values, case-insensitive; array indices are keys'
 });
 
 test('search: scope restricts to a subtree; cap keeps the exact total', () => {
-  const idx = buildJsonIndex(
-    '{"users":[{"name":"Ada"},{"name":"Grace"}]}',
-  );
+  const idx = buildJsonIndex('{"users":[{"name":"Ada"},{"name":"Grace"}]}');
   const usersId = childByKey(idx, 0, 'users');
   const second = idx.children(usersId)[1];
   const scoped = searchIndex(idx, 'name', { scopeRootId: second });
@@ -229,10 +227,7 @@ test('shape warnings: uniform arrays stay quiet; ragged arrays-of-arrays warn', 
   const idx = buildJsonIndex(
     JSON.stringify({
       uniform: [{ a: 1 }, { a: 2 }, { a: 3 }],
-      ragged: [
-        [1, 2],
-        [3],
-      ],
+      ragged: [[1, 2], [3]],
     }),
   );
   const tree = buildDisplayTree(idx, stateWith([0]));
@@ -275,9 +270,7 @@ test('expandToDepth: applies full depth when it fits; backs off under budget', (
 });
 
 test('expandSubtree: expands level by level until the budget would break', () => {
-  const idx = buildJsonIndex(
-    '{"big":{"s1":{"x":1},"s2":{"y":2}},"other":{"z":3}}',
-  );
+  const idx = buildJsonIndex('{"big":{"s1":{"x":1},"s2":{"y":2}},"other":{"z":3}}');
   const bigId = childByKey(idx, 0, 'big');
 
   const roomy = expandSubtree(idx, bigId, 3000, new Set([0]));

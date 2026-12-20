@@ -5,11 +5,7 @@
 'use strict';
 
 const { buildJsonIndex } = require('../out/indexer');
-const {
-  buildDisplayTree,
-  createViewState,
-  initialExpanded,
-} = require('../out/model');
+const { buildDisplayTree, createViewState, initialExpanded } = require('../out/model');
 const { layoutDisplayTree } = require('../out/layout');
 
 function makeTeacherText(steps) {
@@ -67,7 +63,9 @@ console.log(`synthetic file: ${(text.length / 1024).toFixed(0)} KiB, 2,500 steps
 
 const idxRun = bestOf3(() => buildJsonIndex(text));
 const index = idxRun.result;
-console.log(`index:          ${idxRun.ms.toFixed(1)} ms  (${index.count.toLocaleString()} index nodes)`);
+console.log(
+  `index:          ${idxRun.ms.toFixed(1)} ms  (${index.count.toLocaleString()} index nodes)`,
+);
 
 // Initial view (root + depth-1 objects/small arrays; steps array collapsed).
 const state = createViewState();

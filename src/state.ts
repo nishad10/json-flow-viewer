@@ -90,11 +90,7 @@ export function deserializeState(raw: unknown): PersistedState | null {
   let camera: CameraState | null = null;
   if (typeof r.camera === 'object' && r.camera !== null) {
     const c = r.camera as Record<string, unknown>;
-    if (
-      typeof c.x === 'number' &&
-      typeof c.y === 'number' &&
-      typeof c.zoom === 'number'
-    ) {
+    if (typeof c.x === 'number' && typeof c.y === 'number' && typeof c.zoom === 'number') {
       camera = { x: c.x, y: c.y, zoom: c.zoom };
     }
   }

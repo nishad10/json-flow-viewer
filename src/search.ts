@@ -80,11 +80,7 @@ export function nodeAtOffset(index: JsonIndex, offset: number): number {
   let best = -1;
   let bestDepth = -1;
   for (let id = 0; id < index.count; id++) {
-    if (
-      index.start[id] <= offset &&
-      offset < index.end[id] &&
-      index.depth[id] > bestDepth
-    ) {
+    if (index.start[id] <= offset && offset < index.end[id] && index.depth[id] > bestDepth) {
       best = id;
       bestDepth = index.depth[id];
     }
@@ -97,11 +93,7 @@ export function nodeAtOffset(index: JsonIndex, offset: number): number {
  * subtree root. buildJsonlIndex keys each line root by its line number and
  * skips blank lines entirely, so a blank (or out-of-range) line maps to -1.
  */
-export function jsonlLineRootId(
-  index: JsonIndex,
-  lineNo: number,
-  rootId = 0,
-): number {
+export function jsonlLineRootId(index: JsonIndex, lineNo: number, rootId = 0): number {
   const wanted = String(lineNo);
   for (const child of index.children(rootId)) {
     if (index.key[child] === wanted) {

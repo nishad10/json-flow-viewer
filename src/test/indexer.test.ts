@@ -14,7 +14,10 @@ test('indexes nested objects and arrays with correct counts', () => {
   assert.equal(idx.descendantCount[0], 7);
 
   const rootKids = idx.children(0);
-  assert.deepEqual(rootKids.map((id) => idx.key[id]), ['a', 'b', 'd']);
+  assert.deepEqual(
+    rootKids.map((id) => idx.key[id]),
+    ['a', 'b', 'd'],
+  );
   assert.equal(idx.type[rootKids[0]], 'number');
   assert.equal(idx.valuePreview[rootKids[0]], '1');
 
@@ -22,7 +25,10 @@ test('indexes nested objects and arrays with correct counts', () => {
   assert.equal(idx.type[arrId], 'array');
   assert.equal(idx.childCount[arrId], 3);
   const arrKids = idx.children(arrId);
-  assert.deepEqual(arrKids.map((id) => idx.key[id]), ['0', '1', '2']);
+  assert.deepEqual(
+    arrKids.map((id) => idx.key[id]),
+    ['0', '1', '2'],
+  );
   assert.equal(idx.type[arrKids[0]], 'bool');
   assert.equal(idx.type[arrKids[1]], 'null');
   assert.equal(idx.type[arrKids[2]], 'object');
@@ -33,7 +39,14 @@ test('offsets slice back to exact source and round-trip through JSON.parse', () 
   const doc = {
     model: 'qwen',
     steps: [
-      { view: [[0, 1], [2, 3]], action: 'up', reward: 0.5 },
+      {
+        view: [
+          [0, 1],
+          [2, 3],
+        ],
+        action: 'up',
+        reward: 0.5,
+      },
       { view: [[4]], action: 'do', reward: 1 },
     ],
     died: false,
@@ -61,9 +74,7 @@ test('offsets slice back to exact source and round-trip through JSON.parse', () 
 
   // A number leaf.
   const firstStep = idx.children(stepsId)[0];
-  const rewardId = idx
-    .children(firstStep)
-    .find((id) => idx.key[id] === 'reward')!;
+  const rewardId = idx.children(firstStep).find((id) => idx.key[id] === 'reward')!;
   assert.equal(idx.slice(text, rewardId), '0.5');
 });
 
@@ -96,7 +107,10 @@ test('JSONL: one subtree per line, blank lines skipped, bad line is an error lea
   assert.equal(idx.type[0], 'array'); // synthetic root
   const lineRoots = idx.children(0);
   assert.equal(lineRoots.length, 4); // lines 1, 3, 4, 6 — blanks skipped
-  assert.deepEqual(lineRoots.map((id) => idx.key[id]), ['1', '3', '4', '6']);
+  assert.deepEqual(
+    lineRoots.map((id) => idx.key[id]),
+    ['1', '3', '4', '6'],
+  );
 
   // Line 1 subtree: object with two primitive members (keys live on the
   // value nodes) = 3 nodes, so the line root has 2 descendants.

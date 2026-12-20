@@ -77,11 +77,7 @@ function childPath(parentPath: string, parentType: string, key: string): string 
  * Diff index A against index B. `limit` caps the entry list only.
  * Iterative (explicit stack), so deep documents cannot blow the call stack.
  */
-export function diffIndexes(
-  a: JsonIndex,
-  b: JsonIndex,
-  limit: number = DIFF_LIMIT,
-): DiffResult {
+export function diffIndexes(a: JsonIndex, b: JsonIndex, limit: number = DIFF_LIMIT): DiffResult {
   const result: DiffResult = {
     onlyA: 0,
     onlyB: 0,
@@ -92,12 +88,7 @@ export function diffIndexes(
     diffs: [],
   };
 
-  const record = (
-    kind: DiffKind,
-    path: string,
-    aId: number,
-    bId: number,
-  ): void => {
+  const record = (kind: DiffKind, path: string, aId: number, bId: number): void => {
     result.total++;
     if (kind === 'only-a') {
       result.onlyA++;

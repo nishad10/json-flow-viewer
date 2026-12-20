@@ -88,10 +88,7 @@ test('row cap: >10 rows show 9 + a "+N fields" row; rowsExpanded shows all', () 
   assert.equal(more.kind, 'more');
   assert.equal(more.text, '+6 fields');
 
-  const open = buildDisplayTree(
-    idx,
-    stateWith([0], { rowsExpanded: new Set([0]) }),
-  );
+  const open = buildDisplayTree(idx, stateWith([0], { rowsExpanded: new Set([0]) }));
   assert.equal(open.rows.length, 15);
   assert.ok(open.rows.every((r) => r.kind === 'value'));
 });
@@ -125,10 +122,7 @@ test('ordering: small-first sorts by total descendantCount, stable on ties; sour
   );
 
   // Rows and child cards use the same order.
-  const tree = buildDisplayTree(
-    idx,
-    stateWith([0], { orderMode: 'small-first' }),
-  );
+  const tree = buildDisplayTree(idx, stateWith([0], { orderMode: 'small-first' }));
   assert.deepEqual(
     tree.rows.map((r) => r.key),
     ['small', 'big', 'mid'],
@@ -159,10 +153,7 @@ test('chunking: 245-child array shows 50 cards + pager, grows by chunk, ends wit
   );
   const stepsNode2 = second.children[0];
   assert.equal(stepsNode2.children.length, 2 * CHUNK + 1);
-  assert.equal(
-    stepsNode2.children[stepsNode2.children.length - 1].header,
-    '+145 more',
-  );
+  assert.equal(stepsNode2.children[stepsNode2.children.length - 1].header, '+145 more');
 
   const all = buildDisplayTree(
     idx,
@@ -174,9 +165,7 @@ test('chunking: 245-child array shows 50 cards + pager, grows by chunk, ends wit
 });
 
 test('heatmap detection: 7x9 numeric grid qualifies with row-major values', () => {
-  const grid = Array.from({ length: 7 }, (_, r) =>
-    Array.from({ length: 9 }, (_, c) => r * 9 + c),
-  );
+  const grid = Array.from({ length: 7 }, (_, r) => Array.from({ length: 9 }, (_, c) => r * 9 + c));
   const idx = buildJsonIndex(JSON.stringify({ view: grid }));
   const viewId = childByKey(idx, 0, 'view');
   const heat = detectHeatmap(idx, viewId);
@@ -198,9 +187,7 @@ test('heatmap detection: flat numeric strip qualifies; short arrays do not', () 
 });
 
 test('heatmap detection: mixed content and ragged rows are rejected', () => {
-  const idx = buildJsonIndex(
-    '{"mixed":[[1,2],[3,"x"]],"ragged":[[1,2],[3]],"obj":{"a":1}}',
-  );
+  const idx = buildJsonIndex('{"mixed":[[1,2],[3,"x"]],"ragged":[[1,2],[3]],"obj":{"a":1}}');
   assert.equal(detectHeatmap(idx, childByKey(idx, 0, 'mixed')), null);
   assert.equal(detectHeatmap(idx, childByKey(idx, 0, 'ragged')), null);
   assert.equal(detectHeatmap(idx, childByKey(idx, 0, 'obj')), null);
@@ -219,10 +206,7 @@ test('heatmap card: qualifying array is a heatmap card until heatOpen, then a no
   assert.equal(heatCard.children.length, 0);
   assert.equal(heatCard.rows.length, 0);
 
-  const opened = buildDisplayTree(
-    idx,
-    stateWith([0, viewId], { heatOpen: new Set([viewId]) }),
-  );
+  const opened = buildDisplayTree(idx, stateWith([0, viewId], { heatOpen: new Set([viewId]) }));
   const normal = opened.children[0];
   assert.equal(normal.kind, 'card');
   assert.equal(normal.header, 'view [7]');
@@ -243,9 +227,7 @@ test('initial expansion: root + depth-1 objects + small depth-1 arrays; big arra
 });
 
 test('long string rows truncate to <= 48 chars with the key preserved', () => {
-  const idx = buildJsonIndex(
-    JSON.stringify({ prompt: 'a'.repeat(200), n: 1 }),
-  );
+  const idx = buildJsonIndex(JSON.stringify({ prompt: 'a'.repeat(200), n: 1 }));
   const tree = buildDisplayTree(idx, stateWith([0]));
   const row = tree.rows.find((r) => r.key === 'prompt')!;
   assert.ok(row.text.length <= 48, `row text was ${row.text.length}`);

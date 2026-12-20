@@ -1,0 +1,23 @@
+# Dev-only files stay out of the published VSIX.
+.github/**
+.gitignore
+.nvmrc
+.vscode-test/**
+.vscode/**
+src/**
+scripts/**
+out/test/**
+out/test-e2e/**
+**/*.test.js
+**/*.test.js.map
+**/*.ts
+**/*.map
+eslint.config.mjs
+.prettierrc.json
+.prettierignore
+tsconfig.json
+RESEARCH.md
+DESIGN.md
+STRESS.md
+CONTRIBUTING.md
+*.vsix
