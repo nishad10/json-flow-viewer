@@ -30,6 +30,19 @@ See [RESEARCH.md](RESEARCH.md) for the competitive/technical research and [DESIG
 
 Everything is data-agnostic — no feature assumes anything about your JSON's shape or key names.
 
+## Screenshots
+
+Taken from the [web version](https://nishad10.github.io/json-flow-viewer/) running its built-in sample file — the extension looks and behaves the same.
+
+![The sample document as a flowchart of cards](docs/images/overview.png)
+*The whole document as cards: containers aggregate their primitives as rows, and the 16×24 numeric `grid` renders as a heatmap instead of 384 separate number nodes.*
+
+![An expanded array chunk next to the grid heatmap](docs/images/expanded-heatmap.png)
+*`records` expanded one 50-card chunk at a time behind a pager ("+190 more"), with the `grid` heatmap and its value-count legend below.*
+
+![Search jumping to a match](docs/images/search.png)
+*Searching for `record-042`: one match, revealed and centered, with its `tags` and `metrics` cards opened beside it.*
+
 ## Performance & limits
 
 Stress-tested with `scripts/stress.js` (full tables in [STRESS.md](STRESS.md)) on a shared VM (7.8 GB RAM, 4 visible cores, Node 24):
@@ -54,14 +67,18 @@ Then open this folder in VS Code and press **F5** (Extension Development Host). 
 
 ## Web version
 
-The same viewer runs as a standalone web page — drag a `.json` / `.jsonl` / `.json.gz` / `.jsonl.gz` file onto the page (or use the built-in sample) and explore it in your browser. **Your file never leaves your machine**: everything runs locally in the tab, with no uploads and no external resources. It reuses the extension's renderer (`media/main.js`) and core (`src/`) unmodified, behind a tiny `acquireVsCodeApi` shim and an in-page host (`web/`).
+**Try it live: [nishad10.github.io/json-flow-viewer](https://nishad10.github.io/json-flow-viewer/)** — the same viewer as a standalone web page. Drag a `.json` / `.jsonl` / `.json.gz` / `.jsonl.gz` file onto the page (or use the built-in sample) and explore it in your browser. **Your file never leaves your machine**: everything runs locally in the tab, with no uploads and no external resources. It reuses the extension's renderer (`media/main.js`) and core (`src/`) unmodified, behind a tiny `acquireVsCodeApi` shim and an in-page host (`web/`).
 
 ```sh
 npm run build:web   # tsc + asset copy -> web/dist/ (self-contained static site)
 npx serve web/dist  # or any static server, e.g. python3 -m http.server -d web/dist
 ```
 
-The web version will be deployed to GitHub Pages. Differences from the extension: no text editor to reveal into, no file watcher (Reload re-reads the picked file), state persists in `localStorage`, PNG export downloads instead of using a save dialog, and the whole document lives in tab memory — the ~512M-character guard in `web/fileload.ts` turns oversized files into a clear error rather than a crashed tab.
+<!-- docs/ is generated: it is the GitHub Pages source for the live demo above.
+     Regenerate with `npm run build:web`, then copy the contents of web/dist/
+     into docs/ (docs/images/ holds the screenshots and is not generated). -->
+
+Differences from the extension: no text editor to reveal into, no file watcher (Reload re-reads the picked file), state persists in `localStorage`, PNG export downloads instead of using a save dialog, and the whole document lives in tab memory — the ~512M-character guard in `web/fileload.ts` turns oversized files into a clear error rather than a crashed tab.
 
 ## Development
 

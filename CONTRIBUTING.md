@@ -32,6 +32,7 @@ Other useful scripts:
 - `npm run test:e2e` — VS Code smoke test (downloads a VS Code build; on Linux run under `xvfb-run -a`; in restricted root sandboxes where tar cannot chown, prefix `TAR_OPTIONS=--no-same-owner`)
 - `npm run bench` / `npm run stress` — performance benchmarks (stress is slow; see STRESS.md)
 - `npm run format` — apply Prettier formatting
+- `npm run build:web` — build the web version into `web/dist/`; the GitHub Pages site is served from `docs/`, so after a web change copy the contents of `web/dist/` into `docs/` and commit both (the screenshots in `docs/images/` are kept by hand, not generated)
 
 ## Branch / PR flow
 
