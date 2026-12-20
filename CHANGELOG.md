@@ -16,6 +16,8 @@ Listing polish — no engine changes.
 - README: screenshots section — the viewer in VS Code (flowchart,
   right-click menu, Command Palette, editor title buttons) and the web
   version — plus the live web demo link.
+- Repository: the web version's built site is staged in `docs/` for
+  GitHub Pages.
 
 ## [1.0.0] - 2026-12-20
 
