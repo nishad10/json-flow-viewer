@@ -54,7 +54,7 @@ jobs:
           cat release-notes.md
       - name: Create GitHub Release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${{ steps.vars.outputs.tag }}" \
             "${{ steps.vars.outputs.vsix }}" \
