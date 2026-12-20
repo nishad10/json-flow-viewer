@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-20
+
+Listing polish — no engine changes.
+
+- Extension icon (the Marketplace listing previously showed the generic
+  placeholder).
+- README: screenshots section — the viewer in VS Code (flowchart,
+  right-click menu, Command Palette, editor title buttons) and the web
+  version — plus the live web demo link.
+
 ## [1.0.0] - 2026-12-20
 
 First public release (development versions 0.1.0-0.3.0 were pre-release
