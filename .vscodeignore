@@ -21,3 +21,6 @@ DESIGN.md
 STRESS.md
 CONTRIBUTING.md
 *.vsix
+
+web/**
+docs/**
