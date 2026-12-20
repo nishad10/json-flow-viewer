@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-20
+
+First public release (development versions 0.1.0-0.3.0 were pre-release
+builds from the same day). Everything in the 0.3.0 development build, plus
+the engineering protocol below.
+
 ### Added
 
 - Engineering protocol: ESLint + Prettier gate (`npm run check`), GitHub
@@ -14,10 +20,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   macOS), a VS Code e2e smoke test, tag-driven release workflow publishing to
   GitHub Releases, the VS Code Marketplace and Open VSX, and a manual stress
   workflow.
-
-## [0.3.0] - 2026-12-20
-
-### Added
 
 - Search across keys and values with match counts, next/previous jump
   (reveals and centers the match), and search-within-subtree scoping.
