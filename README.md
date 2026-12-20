@@ -32,6 +32,24 @@ Everything is data-agnostic — no feature assumes anything about your JSON's sh
 
 ## Screenshots
 
+### In VS Code
+
+![The flowchart panel inside VS Code](docs/images/vscode-flowchart.png)
+*The flowchart inside VS Code: a 19,857-node episode file shown as 54 cards — the root card, the `steps [245]` array chunk card, and step cards with their fields as rows.*
+
+Open any `.json` / `.jsonl` file three ways:
+
+![Explorer right-click menu with JSON Flow: Open as Flowchart](docs/images/vscode-right-click.png)
+*Right-click a file in the Explorer and choose **JSON Flow: Open as Flowchart**.*
+
+![Command Palette showing the three JSON Flow commands](docs/images/vscode-command-palette.png)
+*Or open the Command Palette, type `json flow`, and pick a command.*
+
+![Editor title bar with the two JSON Flow buttons](docs/images/vscode-editor-title.png)
+*Or use the JSON Flow buttons in the editor title bar — Compare with Another File, and Show Node at Cursor in Flowchart.*
+
+### Web version
+
 Taken from the [web version](https://nishad10.github.io/json-flow-viewer/) running its built-in sample file — the extension looks and behaves the same.
 
 ![The sample document as a flowchart of cards](docs/images/overview.png)
