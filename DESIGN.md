@@ -167,3 +167,39 @@ whatever an array's items happen to contain. Nothing knows a key name.
   tested envelope is a shared-VM floor, not a desktop ceiling — the whole
   document is held in memory (source text + flat index arrays), so the
   practical limit scales with RAM.
+
+## Web port (Phase W1) — the renderer, unmodified, in a browser tab
+
+The web app (`web/`) is a monorepo sibling of the extension, not a fork:
+`web/index.html` reproduces the webview document (same element ids, same
+stylesheet, with the `--vscode-*` variables given concrete Dark+/Light+
+values that follow `prefers-color-scheme`), and `media/main.js` is copied
+into `web/dist/` verbatim at build time by `scripts/build-web.js`.
+
+The seam is `web/vscode-shim.js`, loaded before the renderer: it defines
+`window.acquireVsCodeApi()` over a tiny in-page bus. Renderer
+`postMessage` calls land in the host (messages posted before the host
+module registers — the renderer posts `ready` on load — are buffered);
+host posts are dispatched as `MessageEvent('message')`, exactly what a
+real webview delivers. `setState`/`getState` are API-parity no-ops; the
+host owns persistence, as in the extension.
+
+`web/session.ts` is the extension's `FlowSession` with each VS Code
+dependency swapped for an injected effect (post, clipboard, storage,
+PNG download, reload), which keeps it DOM-free and unit-tested under
+Node (`web/test/`, run by `npm run test:web`). `web/host.ts` is the thin
+DOM layer: page chrome, drag & drop, the file picker, the sample
+generator (`web/sample.ts`), `localStorage` persistence keyed by
+file name + size, and the theme-class mirror.
+
+Build shape: `web/tsconfig.json` compiles the web sources plus the
+shared `src/` core to ES modules with `rootDir` at the repo root; the
+build script then rewrites the extensionless relative specifiers the
+shared sources use (fine for the CommonJS extension build) into the
+explicit `.js` form browsers require. No bundler, no new dependencies.
+
+Deliberate web differences: Reveal in Editor answers with a note (there
+is no editor), the file-changed banner never fires (a picked `File` has
+no watcher; Reload re-reads it), the compare and reveal-from-editor
+commands do not exist, and oversized documents fail with a clear
+`FileLoadError` from `web/fileload.ts` instead of taking the tab down.

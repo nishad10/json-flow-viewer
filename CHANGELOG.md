@@ -11,7 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 First public release (development versions 0.1.0-0.3.0 were pre-release
 builds from the same day). Everything in the 0.3.0 development build, plus
-the engineering protocol below.
+the engineering protocol below. The repository also hosts a web version of
+the viewer (`web/`) — the same engine running entirely in the browser:
+drag and drop a JSON/JSONL file, nothing leaves your machine.
 
 ### Added
 

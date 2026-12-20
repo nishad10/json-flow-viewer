@@ -1,0 +1,1 @@
+{"compilerOptions":{"declaration":false,"esModuleInterop":true,"forceConsistentCasingInFileNames":true,"lib":["ES2022","DOM","DOM.Iterable"],"module":"ESNext","moduleResolution":"Bundler","outDir":"dist","rootDir":"..","skipLibCheck":true,"sourceMap":false,"strict":true,"target":"ES2022","types":[]},"include":["host.ts","session.ts","fileload.ts","sample.ts"]}

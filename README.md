@@ -52,6 +52,17 @@ npm run bench     # synthetic 200k-node file: index + model/layout timings
 
 Then open this folder in VS Code and press **F5** (Extension Development Host). In the dev host, open any `.json` / `.jsonl` file and run **JSON Flow: Open as Flowchart** from the Explorer right-click menu or the editor title bar. Click a container card to expand/collapse it; drag to pan, scroll to zoom, `/` to search.
 
+## Web version
+
+The same viewer runs as a standalone web page — drag a `.json` / `.jsonl` / `.json.gz` / `.jsonl.gz` file onto the page (or use the built-in sample) and explore it in your browser. **Your file never leaves your machine**: everything runs locally in the tab, with no uploads and no external resources. It reuses the extension's renderer (`media/main.js`) and core (`src/`) unmodified, behind a tiny `acquireVsCodeApi` shim and an in-page host (`web/`).
+
+```sh
+npm run build:web   # tsc + asset copy -> web/dist/ (self-contained static site)
+npx serve web/dist  # or any static server, e.g. python3 -m http.server -d web/dist
+```
+
+The web version will be deployed to GitHub Pages. Differences from the extension: no text editor to reveal into, no file watcher (Reload re-reads the picked file), state persists in `localStorage`, PNG export downloads instead of using a save dialog, and the whole document lives in tab memory — the ~512M-character guard in `web/fileload.ts` turns oversized files into a clear error rather than a crashed tab.
+
 ## Development
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and the PR flow. The short version:

@@ -5,7 +5,15 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['out/**', 'node_modules/**', 'dist/**', '.vscode-test/**', '**/*.vsix'],
+    ignores: [
+      'out/**',
+      'node_modules/**',
+      'dist/**',
+      'web/dist/**',
+      'web/.test-dist/**',
+      '.vscode-test/**',
+      '**/*.vsix',
+    ],
   },
   {
     files: ['src/**/*.ts'],
@@ -35,6 +43,32 @@ export default tseslint.config(
         __dirname: 'readonly',
         __filename: 'readonly',
         setTimeout: 'readonly',
+      },
+    },
+  },
+  {
+    // Web port (Phase W1): same TypeScript rules as the extension sources;
+    // DOM globals come from web/tsconfig.json's lib, and typescript-eslint
+    // does not enable no-undef for TS files.
+    files: ['web/**/*.ts'],
+    extends: [eslint.configs.recommended, ...tseslint.configs.recommended],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'module',
+    },
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'warn',
+    },
+  },
+  {
+    files: ['web/*.js'],
+    extends: [eslint.configs.recommended],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'script',
+      globals: {
+        window: 'readonly',
+        MessageEvent: 'readonly',
       },
     },
   },
