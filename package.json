@@ -1,0 +1,65 @@
+{
+  "activationEvents": [
+    "onCommand:jsonFlowViewer.open",
+    "onLanguage:json",
+    "onLanguage:jsonl"
+  ],
+  "categories": [
+    "Visualizers",
+    "Other"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "jsonFlowViewer.open",
+        "title": "JSON Flow: Open as Flowchart"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "jsonFlowViewer.open",
+          "group": "navigation",
+          "when": "resourceExtname == .json || resourceExtname == .jsonl"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "jsonFlowViewer.open",
+          "group": "navigation",
+          "when": "resourceExtname == .json || resourceExtname == .jsonl"
+        }
+      ]
+    }
+  },
+  "description": "Fast, scalable JSON / JSONL flowchart viewer \u2014 indexes and navigates million-node log files, renders the expanded region on Canvas.",
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.2.0",
+    "typescript": "^5.5.4"
+  },
+  "displayName": "JSON Flow Viewer",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "keywords": [
+    "json",
+    "jsonl",
+    "flowchart",
+    "viewer",
+    "large files"
+  ],
+  "license": "MIT",
+  "main": "./out/extension.js",
+  "name": "json-flow-viewer",
+  "publisher": "nishad10",
+  "scripts": {
+    "compile": "tsc -p ./",
+    "package": "vsce package",
+    "test": "npm run compile && node --test \"out/test/*.test.js\"",
+    "vscode:prepublish": "npm run compile",
+    "watch": "tsc -watch -p ./"
+  },
+  "version": "0.1.0"
+}
