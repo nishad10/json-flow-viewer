@@ -114,7 +114,7 @@
     "@vscode/vsce": "^3.2.0",
     "eslint": "^9.39.5",
     "mocha": "^11.8.0",
-    "ovsx": "^0.10.12",
+    "ovsx": "^1.5.0",
     "prettier": "^3.10.3",
     "typescript": "^5.5.4",
     "typescript-eslint": "^8.76.0"
