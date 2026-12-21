@@ -9,6 +9,7 @@ export default tseslint.config(
       'out/**',
       'node_modules/**',
       'dist/**',
+      'packages/**',
       'web/dist/**',
       'web/.test-dist/**',
       '.vscode-test/**',
