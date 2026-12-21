@@ -2,6 +2,16 @@
 
 A fast, scalable JSON / JSONL flowchart viewer for VS Code — built for million-node log files.
 
+[![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/nishad10.json-flow-viewer)](https://marketplace.visualstudio.com/items?itemName=nishad10.json-flow-viewer)
+[![Installs](https://img.shields.io/visual-studio-marketplace/i/nishad10.json-flow-viewer)](https://marketplace.visualstudio.com/items?itemName=nishad10.json-flow-viewer)
+[![npm core](https://img.shields.io/npm/v/@nishad10/json-flow-viewer-core)](https://www.npmjs.com/package/@nishad10/json-flow-viewer-core)
+[![npm downloads](https://img.shields.io/npm/dm/@nishad10/json-flow-viewer-core)](https://www.npmjs.com/package/@nishad10/json-flow-viewer-core)
+[![CI](https://github.com/nishad10/json-flow-viewer/actions/workflows/ci.yml/badge.svg)](https://github.com/nishad10/json-flow-viewer/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/nishad10/json-flow-viewer)](https://github.com/nishad10/json-flow-viewer/releases)
+[![License](https://img.shields.io/github/license/nishad10/json-flow-viewer)](LICENSE)
+
+**[▶ Live demo](https://nishad10.github.io/json-flow-viewer/)** · [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=nishad10.json-flow-viewer) · [Open VSX](https://open-vsx.org/extension/nishad10/json-flow-viewer) · [npm core package](https://www.npmjs.com/package/@nishad10/json-flow-viewer-core) · [Releases](https://github.com/nishad10/json-flow-viewer/releases)
+
 Most JSON graph viewers stop at 1,000–3,000 nodes (hard caps) or fall over around 10,000 drawn elements (SVG/DOM). This project takes a different route:
 
 - **Index, don't parse** — one streaming pass records byte offsets into typed arrays; the full object graph is never built
