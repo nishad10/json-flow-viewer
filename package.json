@@ -1,0 +1,159 @@
+{
+  "activationEvents": [
+    "onCommand:jsonFlowViewer.open",
+    "onCommand:jsonFlowViewer.revealFromEditor",
+    "onCommand:jsonFlowViewer.compare",
+    "onLanguage:json",
+    "onLanguage:jsonl"
+  ],
+  "categories": [
+    "Visualization"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "jsonFlowViewer.open",
+        "title": "JSON Flow: Open as Flowchart",
+        "icon": {
+          "light": "media/flow-light.svg",
+          "dark": "media/flow-dark.svg"
+        }
+      },
+      {
+        "command": "jsonFlowViewer.revealFromEditor",
+        "title": "JSON Flow: Show Node at Cursor in Flowchart"
+      },
+      {
+        "command": "jsonFlowViewer.compare",
+        "title": "JSON Flow: Compare with Another File\u2026"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "jsonFlowViewer.open",
+          "group": "navigation",
+          "when": "resourceExtname == .json || resourceExtname == .jsonl || resourceExtname == .gz"
+        },
+        {
+          "command": "jsonFlowViewer.revealFromEditor",
+          "group": "navigation",
+          "when": "resourceExtname == .json || resourceExtname == .jsonl"
+        },
+        {
+          "command": "jsonFlowViewer.compare",
+          "group": "navigation",
+          "when": "resourceExtname == .json || resourceExtname == .jsonl || resourceExtname == .gz"
+        }
+      ],
+      "editor/title/context": [
+        {
+          "command": "jsonFlowViewer.open",
+          "group": "navigation",
+          "when": "resourceExtname == .json || resourceExtname == .jsonl || resourceExtname == .gz"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "jsonFlowViewer.open",
+          "group": "navigation",
+          "when": "resourceExtname == .json || resourceExtname == .jsonl || resourceExtname == .gz"
+        },
+        {
+          "command": "jsonFlowViewer.revealFromEditor",
+          "group": "navigation",
+          "when": "resourceExtname == .json || resourceExtname == .jsonl"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "jsonFlowViewer.open",
+          "group": "navigation",
+          "when": "resourceExtname == .json || resourceExtname == .jsonl || resourceExtname == .gz"
+        },
+        {
+          "command": "jsonFlowViewer.compare",
+          "group": "navigation",
+          "when": "resourceExtname == .json || resourceExtname == .jsonl || resourceExtname == .gz"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "JSON Flow Viewer",
+      "properties": {
+        "jsonFlowViewer.chunkSize": {
+          "type": "number",
+          "default": 50,
+          "minimum": 5,
+          "description": "Child cards shown per chunk for very wide containers before a '+N more' pager card appears."
+        },
+        "jsonFlowViewer.rowCap": {
+          "type": "number",
+          "default": 10,
+          "minimum": 2,
+          "description": "Rows shown inside a card before a '+N fields' expander row appears."
+        },
+        "jsonFlowViewer.defaultOrder": {
+          "type": "string",
+          "enum": [
+            "source",
+            "small-first"
+          ],
+          "default": "source",
+          "description": "Initial child ordering: document order, or smallest subtrees first."
+        }
+      }
+    }
+  },
+  "description": "Fast, scalable JSON / JSONL flowchart viewer \u2014 indexes and navigates million-node log files, renders the expanded region on Canvas.",
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^20.14.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/test-electron": "^2.5.2",
+    "@vscode/vsce": "^3.2.0",
+    "eslint": "^9.39.5",
+    "mocha": "^11.8.0",
+    "ovsx": "^0.10.12",
+    "prettier": "^3.10.3",
+    "typescript": "^5.5.4",
+    "typescript-eslint": "^8.76.0"
+  },
+  "displayName": "JSON Flow Viewer",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "keywords": [
+    "json",
+    "jsonl",
+    "flowchart",
+    "viewer",
+    "large files"
+  ],
+  "license": "MIT",
+  "main": "./out/extension.js",
+  "name": "json-flow-viewer",
+  "publisher": "nishad10",
+  "scripts": {
+    "compile": "tsc -p ./",
+    "lint": "eslint .",
+    "format": "prettier --write \"src/**/*.ts\" \"scripts/*.js\" \"media/*.js\" \"web/**/*.ts\" \"web/*.js\" \"web/*.html\" \"eslint.config.mjs\" \".prettierrc.json\"",
+    "format:check": "prettier --check \"src/**/*.ts\" \"scripts/*.js\" \"media/*.js\" \"web/**/*.ts\" \"web/*.js\" \"web/*.html\" \"eslint.config.mjs\" \".prettierrc.json\"",
+    "package": "vsce package",
+    "build:web": "node scripts/build-web.js",
+    "test:web": "tsc -p web/tsconfig.test.json && node scripts/run-tests.js web/.test-dist/web/test",
+    "test": "npm run compile && node scripts/run-tests.js out/test && npm run test:web",
+    "bench": "npm run compile && node scripts/bench.js",
+    "stress": "npm run compile && node scripts/stress.js",
+    "vscode:prepublish": "npm run compile",
+    "watch": "tsc -watch -p ./",
+    "test:e2e": "npm run compile && node ./out/test-e2e/runTest.js",
+    "check": "npm run lint && npm run format:check && npm run compile && npm test"
+  },
+  "version": "1.0.1",
+  "icon": "media/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nishad10/json-flow-viewer"
+  }
+}

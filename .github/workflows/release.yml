@@ -1,0 +1,132 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to release (e.g. v0.3.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: build + test + release
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.vars.outputs.tag }}
+      version: ${{ steps.vars.outputs.version }}
+      vsix: ${{ steps.vars.outputs.vsix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - id: vars
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "vsix=json-flow-viewer-${TAG#v}.vsix" >> "$GITHUB_OUTPUT"
+      - run: npm ci
+      - run: npm run check
+      - name: Package VSIX
+        run: npx vsce package --out "${{ steps.vars.outputs.vsix }}"
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          VERSION="${{ steps.vars.outputs.version }}"
+          awk -v ver="$VERSION" '
+            $0 ~ "^## \\[" ver "\\]" { capture = 1; next }
+            capture && /^## \[/ { exit }
+            capture { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "Release v$VERSION — see CHANGELOG.md." > release-notes.md
+          fi
+          cat release-notes.md
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.vars.outputs.tag }}" \
+            "${{ steps.vars.outputs.vsix }}" \
+            --title "${{ steps.vars.outputs.tag }}" \
+            --notes-file release-notes.md \
+          || gh release upload "${{ steps.vars.outputs.tag }}" \
+            "${{ steps.vars.outputs.vsix }}" --clobber
+      - name: Upload VSIX for publish jobs
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-vsix
+          path: ${{ steps.vars.outputs.vsix }}
+
+  publish-marketplace:
+    name: publish to VS Code Marketplace
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check for VSCE_PAT secret
+        id: gate
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          if [ -z "$VSCE_PAT" ]; then
+            echo "::notice::VSCE_PAT secret is not set — skipping Marketplace publish."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.gate.outputs.skip != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - if: steps.gate.outputs.skip != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: release-vsix
+      - if: steps.gate.outputs.skip != 'true'
+        name: Publish to Marketplace
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: npx --yes @vscode/vsce publish --packagePath "${{ needs.build.outputs.vsix }}" --pat "$VSCE_PAT"
+
+  publish-openvsx:
+    name: publish to Open VSX
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check for OVSX_PAT secret
+        id: gate
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          if [ -z "$OVSX_PAT" ]; then
+            echo "::notice::OVSX_PAT secret is not set — skipping Open VSX publish."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.gate.outputs.skip != 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.tag }}
+      - if: steps.gate.outputs.skip != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.gate.outputs.skip != 'true'
+        run: npm ci
+      - if: steps.gate.outputs.skip != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: release-vsix
+      - if: steps.gate.outputs.skip != 'true'
+        name: Publish to Open VSX
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: npx ovsx publish "${{ needs.build.outputs.vsix }}" -p "$OVSX_PAT"

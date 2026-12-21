@@ -1,0 +1,11 @@
+# Always check out text files with LF endings, on every platform.
+# Windows CI legs were failing Prettier's format:check because git's
+# default Windows checkout converts LF -> CRLF; this pins LF everywhere
+# so the working tree matches the committed bytes.
+* text=auto eol=lf
+
+# Binary assets: never let git touch their bytes.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.vsix binary

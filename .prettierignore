@@ -1,0 +1,6 @@
+out/
+node_modules/
+dist/
+.test-dist/
+*.vsix
+package-lock.json
