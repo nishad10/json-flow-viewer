@@ -141,6 +141,7 @@
     "format:check": "prettier --check \"src/**/*.ts\" \"scripts/*.js\" \"media/*.js\" \"web/**/*.ts\" \"web/*.js\" \"web/*.html\" \"eslint.config.mjs\" \".prettierrc.json\"",
     "package": "vsce package",
     "build:web": "node scripts/build-web.js",
+    "build:core": "node scripts/build-core.js",
     "test:web": "tsc -p web/tsconfig.test.json && node scripts/run-tests.js web/.test-dist/web/test",
     "test": "npm run compile && node scripts/run-tests.js out/test && npm run test:web",
     "bench": "npm run compile && node scripts/bench.js",

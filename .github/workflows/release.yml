@@ -130,3 +130,39 @@ jobs:
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
         run: npx ovsx publish "${{ needs.build.outputs.vsix }}" -p "$OVSX_PAT"
+  
+  publish-npm:
+    name: publish core to npm
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.tag }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Update npm for trusted publishing
+        run: npm install -g npm@latest
+      - name: Check whether this core version is already on npm
+        id: gate
+        run: |
+          CORE_VERSION="$(node -p "require('./packages/core/package.json').version")"
+          echo "core_version=$CORE_VERSION" >> "$GITHUB_OUTPUT"
+          if npm view "@nishad10/json-flow-viewer-core@$CORE_VERSION" version >/dev/null 2>&1; then
+            echo "::notice::@nishad10/json-flow-viewer-core@$CORE_VERSION is already published — skipping npm publish."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.gate.outputs.skip != 'true'
+        run: npm ci
+      - if: steps.gate.outputs.skip != 'true'
+        name: Build core package
+        run: npm run build:core
+      - if: steps.gate.outputs.skip != 'true'
+        name: Publish core to npm (trusted publishing)
+        working-directory: packages/core
+        run: npm publish --access public
