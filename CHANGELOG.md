@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-20
+
+Release pipeline — no engine changes.
+
+- The core engine package (`@nishad10/json-flow-viewer-core`) now
+  publishes to npm from the release workflow via Trusted Publishing
+  (OIDC, no stored token), alongside the existing GitHub Release and
+  Open VSX jobs.
+
 ## [1.0.1] - 2026-12-20
 
 Listing polish — no engine changes.
