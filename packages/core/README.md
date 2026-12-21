@@ -1,5 +1,10 @@
 # @nishad10/json-flow-viewer-core
 
+[![npm](https://img.shields.io/npm/v/@nishad10/json-flow-viewer-core)](https://www.npmjs.com/package/@nishad10/json-flow-viewer-core)
+[![npm downloads](https://img.shields.io/npm/dm/@nishad10/json-flow-viewer-core)](https://www.npmjs.com/package/@nishad10/json-flow-viewer-core)
+[![CI](https://github.com/nishad10/json-flow-viewer/actions/workflows/ci.yml/badge.svg)](https://github.com/nishad10/json-flow-viewer/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/nishad10/json-flow-viewer)](https://github.com/nishad10/json-flow-viewer/blob/main/LICENSE)
+
 The pure engine behind [JSON Flow Viewer](https://github.com/nishad10/json-flow-viewer)
 (the VS Code extension and web viewer) as a standalone npm package: no VS Code
 and no DOM dependencies, just TypeScript compiled to ES modules.
