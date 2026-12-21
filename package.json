@@ -108,7 +108,7 @@
   "description": "Fast, scalable JSON / JSONL flowchart viewer — indexes and navigates million-node log files, renders the expanded region on Canvas.",
   "devDependencies": {
     "@types/mocha": "^10.0.10",
-    "@types/node": "^20.14.0",
+    "@types/node": "^26.6.12",
     "@types/vscode": "^1.85.0",
     "@vscode/test-electron": "^2.5.2",
     "@vscode/vsce": "^3.2.0",
