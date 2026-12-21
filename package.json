@@ -25,7 +25,7 @@
       },
       {
         "command": "jsonFlowViewer.compare",
-        "title": "JSON Flow: Compare with Another File\u2026"
+        "title": "JSON Flow: Compare with Another File…"
       }
     ],
     "menus": {
@@ -105,7 +105,7 @@
       }
     }
   },
-  "description": "Fast, scalable JSON / JSONL flowchart viewer \u2014 indexes and navigates million-node log files, renders the expanded region on Canvas.",
+  "description": "Fast, scalable JSON / JSONL flowchart viewer — indexes and navigates million-node log files, renders the expanded region on Canvas.",
   "devDependencies": {
     "@types/mocha": "^10.0.10",
     "@types/node": "^20.14.0",
@@ -151,7 +151,7 @@
     "test:e2e": "npm run compile && node ./out/test-e2e/runTest.js",
     "check": "npm run lint && npm run format:check && npm run compile && npm test"
   },
-  "version": "1.0.1",
+  "version": "1.0.2",
   "icon": "media/icon.png",
   "repository": {
     "type": "git",
