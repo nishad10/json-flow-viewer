@@ -110,7 +110,7 @@
     "@types/mocha": "^10.0.10",
     "@types/node": "^20.14.0",
     "@types/vscode": "^1.85.0",
-    "@vscode/test-electron": "^2.5.2",
+    "@vscode/test-electron": "^4.0.0",
     "@vscode/vsce": "^3.2.0",
     "eslint": "^9.39.5",
     "mocha": "^11.8.0",
