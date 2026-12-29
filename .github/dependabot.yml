@@ -4,7 +4,35 @@ updates:
     directory: '/'
     schedule:
       interval: weekly
+      day: monday
+    rebase-strategy: auto
+    groups:
+      npm-minor-patch:
+        patterns:
+          - '*'
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # TypeScript 7 has no classic programmatic API and typescript-eslint
+      # 8.x refuses it (peer range <6.1). Allow the 6.x line; revisit this
+      # bound when typescript-eslint supports TS >=7.1.
+      - dependency-name: 'typescript'
+        versions:
+          - '>=7'
+      # @types/node tracks the runtime the code executes on (Node 20/22 in
+      # CI, Electron's Node in the VS Code host), not the newest Node major.
+      # Raise this bound when the project's Node floor moves.
+      - dependency-name: '@types/node'
+        versions:
+          - '>=21'
   - package-ecosystem: github-actions
     directory: '/'
     schedule:
       interval: weekly
+      day: monday
+    rebase-strategy: auto
+    groups:
+      github-actions:
+        patterns:
+          - '*'
